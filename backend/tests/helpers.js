@@ -13,7 +13,7 @@ async function resetDb() {
   const conn = await pool.getConnection();
   try {
     await conn.query('SET FOREIGN_KEY_CHECKS = 0');
-    for (const t of TABLES) await conn.query(`TRUNCATE TABLE ${t}`);
+    for (const t of TABLES) await conn.query(`DELETE FROM ${t}`); // faster than TRUNCATE on tiny tables
     await conn.query('SET FOREIGN_KEY_CHECKS = 1');
   } finally {
     conn.release();
@@ -64,9 +64,52 @@ async function insertDriver(overrides = {}) {
   return { id: res.insertId, ...d };
 }
 
+// A trip in the given status; for Dispatched, the vehicle and driver are set On Trip to match.
+async function insertTrip({ status = 'Draft' } = {}) {
+  const onTrip  = status === 'Dispatched';
+  const vehicle = await insertVehicle({ status: onTrip ? 'On Trip' : 'Available' });
+  const driver  = await insertDriver({ status: onTrip ? 'On Trip' : 'Available' });
+  const [res] = await pool.execute(
+    `INSERT INTO trips (source, destination, vehicle_id, driver_id, cargo_weight, planned_distance, revenue, status)
+     VALUES ('Bengaluru', 'Mysuru', ?, ?, 500, 150, 12000, ?)`,
+    [vehicle.id, driver.id, status]
+  );
+  return { id: res.insertId, vehicle, driver, status };
+}
+
+async function insertFuelLog() {
+  const vehicle = await insertVehicle();
+  const [res] = await pool.execute(
+    "INSERT INTO fuel_logs (vehicle_id, liters, cost, log_date) VALUES (?, 20, 2000, '2026-11-01')",
+    [vehicle.id]
+  );
+  return { id: res.insertId, vehicle };
+}
+
+async function insertExpense() {
+  const vehicle = await insertVehicle();
+  const [res] = await pool.execute(
+    "INSERT INTO expenses (vehicle_id, type, amount, expense_date) VALUES (?, 'Toll', 450, '2026-11-01')",
+    [vehicle.id]
+  );
+  return { id: res.insertId, vehicle };
+}
+
+async function insertMaintenance() {
+  const vehicle = await insertVehicle({ status: 'In Shop' });
+  const [res] = await pool.execute(
+    "INSERT INTO maintenance_logs (vehicle_id, description, cost, status) VALUES (?, 'Oil change', 1500, 'Open')",
+    [vehicle.id]
+  );
+  return { id: res.insertId, vehicle };
+}
+
 async function getRow(table, id) {
   const [[row]] = await pool.execute(`SELECT * FROM ${table} WHERE id = ?`, [id]);
   return row;
 }
 
-module.exports = { pool, resetDb, createUser, insertVehicle, insertDriver, getRow };
+module.exports = {
+  pool, resetDb, createUser, insertVehicle, insertDriver,
+  insertTrip, insertFuelLog, insertExpense, insertMaintenance, getRow,
+};

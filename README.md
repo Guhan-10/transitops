@@ -67,6 +67,19 @@ Open **http://localhost:5173/transitops/** (the app is served under `/transitops
 
 Check the API with `curl http://localhost:3001/api/health`.
 
+### Create the first account
+
+Public sign-up is closed, so create the first Fleet Manager from the command line.
+It uses the database in `backend/.env` and asks for the password (hidden):
+
+```bash
+cd backend
+npm run create-user -- --name "Your Name" --email you@example.com --role FleetManager
+```
+
+Use the same command with `--role Driver`, `SafetyOfficer` or `FinancialAnalyst` to add other
+users, until invites arrive in Stage 4.
+
 ### 4. Run the tests
 
 The backend tests use a **separate** database and drop and recreate all of its tables.
@@ -105,21 +118,27 @@ transitops/
 ├── .github/workflows/ci.yml      # Tests on every PR; deploy on green main
 ├── docs/
 │   ├── DEPLOY.md                 # Hosting + CI setup
+│   ├── PERMISSIONS.md            # Endpoint × role matrix (generated table + reasoning)
 │   └── v1/                       # Frozen v1 record (endpoints, freeze checklist)
 ├── scripts/db/
 │   ├── dump.sh                   # mysqldump + exact row counts
 │   └── verify-restore.sh         # Restore into empty DB, compare counts
 ├── backend/
 │   ├── app.js                    # Express app (routes, health check, errors)
+│   ├── permissions.js            # Permission matrix: who may call each endpoint
 │   ├── server.js                 # Entry point: loads .env, starts listening
 │   ├── db.js                     # mysql2 connection pool
 │   ├── .env.test.example         # Test database template
+│   ├── scripts/
+│   │   ├── create-user.js        # npm run create-user (first admin, other users)
+│   │   └── permissions-doc.js    # npm run permissions:doc → docs/PERMISSIONS.md
 │   ├── middleware/
 │   │   ├── auth.js               # JWT Bearer verification
-│   │   ├── rbac.js               # requireRole() factory
+│   │   ├── rbac.js               # requireRole(): 403 with a clear message
 │   │   └── validate.js           # Input validation helpers
 │   ├── routes/
-│   │   ├── auth.js               # /api/auth/login, /signup
+│   │   ├── index.js              # Router list and mount paths
+│   │   ├── auth.js               # /api/auth/login (signup is closed)
 │   │   ├── vehicles.js           # /api/vehicles (CRUD)
 │   │   ├── drivers.js            # /api/drivers (CRUD)
 │   │   ├── trips.js              # /api/trips + dispatch/complete/cancel
@@ -159,7 +178,7 @@ Full v1 inventory (30 endpoints): [docs/v1/ENDPOINTS.md](docs/v1/ENDPOINTS.md).
 ### Auth
 | Method | Path               | Body                                  |
 |--------|--------------------|---------------------------------------|
-| POST   | /api/auth/signup   | `{ name, email, password, role }`     |
+| POST   | /api/auth/signup   | Closed: always `403`. Use `npm run create-user` |
 | POST   | /api/auth/login    | `{ email, password }`                 |
 
 ### Vehicles
@@ -233,9 +252,13 @@ All transitions run inside a single MySQL transaction.
 
 ## Roles
 
-| Role               | Description                            |
-|--------------------|----------------------------------------|
-| FleetManager       | Full access to all screens             |
-| Driver             | View trips and trip status             |
-| SafetyOfficer      | Maintenance and driver records         |
-| FinancialAnalyst   | Fuel, expenses, and reports            |
+Every endpoint is restricted by role; the full endpoint × role matrix is in
+[docs/PERMISSIONS.md](docs/PERMISSIONS.md). A refused request returns `403` with a message such as
+*"A Driver can't add vehicles. Only Fleet Manager can."*
+
+| Role               | Can use                                                                  |
+|--------------------|--------------------------------------------------------------------------|
+| FleetManager       | Everything                                                               |
+| Driver             | Dashboard, vehicle list, trips (read only)                               |
+| SafetyOfficer      | Dashboard, vehicles (read), drivers (add/edit), maintenance              |
+| FinancialAnalyst   | Dashboard, vehicles and trips (read), fuel, expenses, reports and CSV    |

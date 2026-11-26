@@ -1,11 +1,12 @@
 const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
+const { permit } = require('../permissions');
 
 router.use(auth);
 
 // GET /api/fuel-logs
-router.get('/', async (req, res, next) => {
+router.get('/', permit('GET /api/fuel-logs'), async (req, res, next) => {
   try {
     const { vehicle_id, trip_id } = req.query;
     let sql = `
@@ -24,7 +25,7 @@ router.get('/', async (req, res, next) => {
 });
 
 // POST /api/fuel-logs
-router.post('/', async (req, res, next) => {
+router.post('/', permit('POST /api/fuel-logs'), async (req, res, next) => {
   try {
     const { vehicle_id, trip_id, liters, cost, log_date } = req.body;
     if (!vehicle_id || !liters || !cost || !log_date) {
@@ -40,7 +41,7 @@ router.post('/', async (req, res, next) => {
 });
 
 // DELETE /api/fuel-logs/:id
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', permit('DELETE /api/fuel-logs/:id'), async (req, res, next) => {
   try {
     const [[row]] = await pool.execute('SELECT id FROM fuel_logs WHERE id = ?', [req.params.id]);
     if (!row) return res.status(404).json({ error: 'Fuel log not found' });

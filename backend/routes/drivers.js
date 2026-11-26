@@ -1,11 +1,12 @@
 const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
+const { permit } = require('../permissions');
 
 router.use(auth);
 
 // GET /api/drivers
-router.get('/', async (req, res, next) => {
+router.get('/', permit('GET /api/drivers'), async (req, res, next) => {
   try {
     const { status } = req.query;
     let sql = 'SELECT * FROM drivers WHERE 1=1';
@@ -18,7 +19,7 @@ router.get('/', async (req, res, next) => {
 });
 
 // GET /api/drivers/:id
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', permit('GET /api/drivers/:id'), async (req, res, next) => {
   try {
     const [[row]] = await pool.execute('SELECT * FROM drivers WHERE id = ?', [req.params.id]);
     if (!row) return res.status(404).json({ error: 'Driver not found' });
@@ -27,7 +28,7 @@ router.get('/:id', async (req, res, next) => {
 });
 
 // POST /api/drivers
-router.post('/', async (req, res, next) => {
+router.post('/', permit('POST /api/drivers'), async (req, res, next) => {
   try {
     const { name, license_number, license_category, license_expiry, contact_number, safety_score, status } = req.body;
     if (!name || !license_number || !license_category || !license_expiry) {
@@ -50,7 +51,7 @@ router.post('/', async (req, res, next) => {
 });
 
 // PUT /api/drivers/:id
-router.put('/:id', async (req, res, next) => {
+router.put('/:id', permit('PUT /api/drivers/:id'), async (req, res, next) => {
   try {
     const { name, license_number, license_category, license_expiry, contact_number, safety_score, status } = req.body;
     const [[existing]] = await pool.execute('SELECT * FROM drivers WHERE id = ?', [req.params.id]);
@@ -81,7 +82,7 @@ router.put('/:id', async (req, res, next) => {
 });
 
 // DELETE /api/drivers/:id
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', permit('DELETE /api/drivers/:id'), async (req, res, next) => {
   try {
     const [[driver]] = await pool.execute('SELECT status FROM drivers WHERE id = ?', [req.params.id]);
     if (!driver) return res.status(404).json({ error: 'Driver not found' });

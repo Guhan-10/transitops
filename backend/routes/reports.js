@@ -1,10 +1,11 @@
 const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
+const { permit } = require('../permissions');
 
 router.use(auth);
 
-router.get('/dashboard', async (req, res, next) => {
+router.get('/dashboard', permit('GET /api/reports/dashboard'), async (req, res, next) => {
   try {
     const [[vehicleStats]] = await pool.execute(`
       SELECT
@@ -44,7 +45,7 @@ router.get('/dashboard', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.get('/summary', async (req, res, next) => {
+router.get('/summary', permit('GET /api/reports/summary'), async (req, res, next) => {
   try {
     const [rows] = await pool.execute(`
       SELECT
@@ -91,7 +92,7 @@ router.get('/summary', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.get('/csv', async (req, res, next) => {
+router.get('/csv', permit('GET /api/reports/csv'), async (req, res, next) => {
   try {
     const [rows] = await pool.execute(`
       SELECT

@@ -57,8 +57,10 @@ Copy the service's **deploy hook URL**.
 - Verify: `curl -i https://<backend>/api/health` returns `200` and `{"status":"ok","db":"up"}`.
 - Verify: open `https://<github-user>.github.io/transitops/vehicles` directly. It should load the app
   (the 404.html fallback) and send you to the login page under `/transitops/`.
-- Validate: on your phone, sign up, log in on the Pages site, and create a vehicle.
-  (Public sign-up is still open in v1; Stage 1.3 replaces it with a setup command and invites.)
+- Create the first Fleet Manager against the hosted database: put the hosted `DB_*` values
+  (and `DB_SSL=true`) in `backend/.env` on your machine, then run
+  `npm run create-user -- --name "..." --email ... --role FleetManager` in `backend/`.
+- Validate: on your phone, log in on the Pages site and create a vehicle.
 
 ## How CI deploys (step 0.4)
 

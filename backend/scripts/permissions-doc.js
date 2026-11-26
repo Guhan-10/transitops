@@ -1,0 +1,44 @@
+/**
+ * Writes the permission matrix from permissions.js into docs/PERMISSIONS.md,
+ * between the BEGIN/END markers. Run after changing the matrix:
+ *   npm run permissions:doc
+ * tests/permissions.test.js fails if the doc is out of date.
+ */
+const fs   = require('fs');
+const path = require('path');
+const { ROLES, PERMISSIONS } = require('../permissions');
+
+const DOC   = path.join(__dirname, '..', '..', 'docs', 'PERMISSIONS.md');
+const BEGIN = '<!-- BEGIN GENERATED MATRIX -->';
+const END   = '<!-- END GENERATED MATRIX -->';
+const HEAD  = { FleetManager: 'Fleet Manager', Driver: 'Driver', SafetyOfficer: 'Safety Officer', FinancialAnalyst: 'Financial Analyst' };
+
+function renderMatrix() {
+  const lines = [
+    `| Endpoint | ${ROLES.map(r => HEAD[r]).join(' | ')} | Action |`,
+    `|---|${ROLES.map(() => ':---:').join('|')}|---|`,
+  ];
+  for (const [key, entry] of Object.entries(PERMISSIONS)) {
+    const cells = ROLES.map(r => entry.public ? 'public' : entry.roles.includes(r) ? '✅' : '—');
+    lines.push(`| \`${key}\` | ${cells.join(' | ')} | ${entry.action} |`);
+  }
+  return `${BEGIN}\n${lines.join('\n')}\n${END}`;
+}
+
+function currentDoc() {
+  return fs.readFileSync(DOC, 'utf8');
+}
+
+function withMatrix(doc) {
+  const start = doc.indexOf(BEGIN);
+  const end   = doc.indexOf(END);
+  if (start === -1 || end === -1) throw new Error(`${DOC} is missing the generated-matrix markers`);
+  return doc.slice(0, start) + renderMatrix() + doc.slice(end + END.length);
+}
+
+if (require.main === module) {
+  fs.writeFileSync(DOC, withMatrix(currentDoc()));
+  console.log(`Updated ${path.relative(process.cwd(), DOC)}`);
+}
+
+module.exports = { renderMatrix, currentDoc, withMatrix };

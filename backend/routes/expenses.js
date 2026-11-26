@@ -1,11 +1,12 @@
 const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
+const { permit } = require('../permissions');
 
 router.use(auth);
 
 // GET /api/expenses
-router.get('/', async (req, res, next) => {
+router.get('/', permit('GET /api/expenses'), async (req, res, next) => {
   try {
     const { vehicle_id } = req.query;
     let sql = `
@@ -23,7 +24,7 @@ router.get('/', async (req, res, next) => {
 });
 
 // POST /api/expenses
-router.post('/', async (req, res, next) => {
+router.post('/', permit('POST /api/expenses'), async (req, res, next) => {
   try {
     const { vehicle_id, type, amount, expense_date } = req.body;
     if (!vehicle_id || !type || !amount || !expense_date) {
@@ -39,7 +40,7 @@ router.post('/', async (req, res, next) => {
 });
 
 // DELETE /api/expenses/:id
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', permit('DELETE /api/expenses/:id'), async (req, res, next) => {
   try {
     const [[row]] = await pool.execute('SELECT id FROM expenses WHERE id = ?', [req.params.id]);
     if (!row) return res.status(404).json({ error: 'Expense not found' });

@@ -1,0 +1,72 @@
+/**
+ * Permission matrix (Stage 1.1) — the single source of truth for who may call what.
+ *
+ * Every endpoint is keyed as "METHOD /api/path" using the Express route path.
+ * Routes enforce it with permit('<key>'); tests/permissions.test.js checks that
+ * every route in the code has an entry here and tests every endpoint × role cell.
+ * docs/PERMISSIONS.md is generated from this file: `npm run permissions:doc`.
+ */
+const requireRole = require('./middleware/rbac');
+
+const FM = 'FleetManager';
+const DR = 'Driver';
+const SO = 'SafetyOfficer';
+const FA = 'FinancialAnalyst';
+const ROLES = [FM, DR, SO, FA];
+const ALL = ROLES;
+
+// public: true → no login needed. Otherwise roles lists who is allowed.
+// action completes the sentence "A <role> can't ..." in the 403 message.
+const PERMISSIONS = {
+  'GET /api/health':                   { public: true, action: 'check API health' },
+  'POST /api/auth/login':              { public: true, action: 'sign in' },
+  'POST /api/auth/signup':             { public: true, action: 'sign up (closed: always refused)' },
+
+  'GET /api/vehicles':                 { roles: ALL,          action: 'view vehicles' },
+  'GET /api/vehicles/:id':             { roles: ALL,          action: 'view a vehicle' },
+  'POST /api/vehicles':                { roles: [FM],         action: 'add vehicles' },
+  'PUT /api/vehicles/:id':             { roles: [FM],         action: 'edit vehicles' },
+  'DELETE /api/vehicles/:id':          { roles: [FM],         action: 'delete vehicles' },
+
+  'GET /api/drivers':                  { roles: [FM, SO],     action: 'view drivers' },
+  'GET /api/drivers/:id':              { roles: [FM, SO],     action: 'view a driver' },
+  'POST /api/drivers':                 { roles: [FM, SO],     action: 'add drivers' },
+  'PUT /api/drivers/:id':              { roles: [FM, SO],     action: 'edit drivers' },
+  'DELETE /api/drivers/:id':           { roles: [FM],         action: 'delete drivers' },
+
+  'GET /api/trips':                    { roles: [FM, DR, FA], action: 'view trips' },
+  'GET /api/trips/:id':                { roles: [FM, DR, FA], action: 'view a trip' },
+  'POST /api/trips':                   { roles: [FM],         action: 'create trips' },
+  'POST /api/trips/:id/dispatch':      { roles: [FM],         action: 'dispatch trips' },
+  'POST /api/trips/:id/complete':      { roles: [FM],         action: 'complete trips' },
+  'POST /api/trips/:id/cancel':        { roles: [FM],         action: 'cancel trips' },
+
+  'GET /api/maintenance':              { roles: [FM, SO],     action: 'view maintenance records' },
+  'POST /api/maintenance':             { roles: [FM, SO],     action: 'open maintenance records' },
+  'POST /api/maintenance/:id/close':   { roles: [FM, SO],     action: 'close maintenance records' },
+
+  'GET /api/fuel-logs':                { roles: [FM, FA],     action: 'view fuel logs' },
+  'POST /api/fuel-logs':               { roles: [FM, FA],     action: 'add fuel logs' },
+  'DELETE /api/fuel-logs/:id':         { roles: [FM, FA],     action: 'delete fuel logs' },
+
+  'GET /api/expenses':                 { roles: [FM, FA],     action: 'view expenses' },
+  'POST /api/expenses':                { roles: [FM, FA],     action: 'add expenses' },
+  'DELETE /api/expenses/:id':          { roles: [FM, FA],     action: 'delete expenses' },
+
+  'GET /api/reports/dashboard':        { roles: ALL,          action: 'view the dashboard' },
+  'GET /api/reports/summary':          { roles: [FM, FA],     action: 'view cost reports' },
+  'GET /api/reports/csv':              { roles: [FM, FA],     action: 'export cost reports' },
+};
+
+/** Route middleware enforcing the matrix entry for `key`. Throws at startup if the key is missing. */
+function permit(key) {
+  const entry = PERMISSIONS[key];
+  if (!entry || entry.public) {
+    throw new Error(`permissions.js has no role entry for "${key}"`);
+  }
+  const middleware = requireRole(entry.roles, entry.action);
+  middleware.permissionKey = key; // lets the tests check each route uses its own entry
+  return middleware;
+}
+
+module.exports = { ROLES, PERMISSIONS, permit };

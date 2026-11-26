@@ -3,37 +3,12 @@ const bcrypt   = require('bcryptjs');
 const jwt      = require('jsonwebtoken');
 const pool     = require('../db');
 
-// POST /api/auth/signup
-router.post('/signup', async (req, res, next) => {
-  try {
-    const { name, email, password, role } = req.body;
-    const VALID_ROLES = ['FleetManager', 'Driver', 'SafetyOfficer', 'FinancialAnalyst'];
-
-    if (!name || !email || !password || !role) {
-      return res.status(400).json({ error: 'All fields are required: name, email, password, role' });
-    }
-    if (!VALID_ROLES.includes(role)) {
-      return res.status(400).json({ error: `Invalid role. Must be one of: ${VALID_ROLES.join(', ')}` });
-    }
-
-    const hash = await bcrypt.hash(password, 12);
-    const [result] = await pool.execute(
-      'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)',
-      [name, email, hash, role]
-    );
-
-    const token = jwt.sign(
-      { id: result.insertId, name, email, role },
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
-    res.status(201).json({ token, user: { id: result.insertId, name, email, role } });
-  } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ error: 'Email already registered' });
-    }
-    next(err);
-  }
+// POST /api/auth/signup — closed (Stage 1.3). Accounts are created by the fleet:
+// the first admin with `npm run create-user`, everyone else by invite (Stage 4).
+router.post('/signup', (req, res) => {
+  res.status(403).json({
+    error: 'Public sign-up is closed. Ask your fleet manager to create an account for you.',
+  });
 });
 
 // POST /api/auth/login

@@ -1,10 +1,11 @@
 const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
+const { permit } = require('../permissions');
 
 router.use(auth);
 
-router.get('/', async (req, res, next) => {
+router.get('/', permit('GET /api/trips'), async (req, res, next) => {
   try {
     const { status } = req.query;
     let sql = `
@@ -22,7 +23,7 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', permit('GET /api/trips/:id'), async (req, res, next) => {
   try {
     const [[row]] = await pool.execute(
       `SELECT t.*, v.name AS vehicle_name, v.registration_number, d.name AS driver_name
@@ -38,7 +39,7 @@ router.get('/:id', async (req, res, next) => {
 });
 
 // Create trip (Draft) — validates vehicle, driver, and cargo weight
-router.post('/', async (req, res, next) => {
+router.post('/', permit('POST /api/trips'), async (req, res, next) => {
   try {
     const { source, destination, vehicle_id, driver_id, cargo_weight, planned_distance, revenue } = req.body;
     if (!source || !destination || !vehicle_id || !driver_id) {
@@ -81,7 +82,7 @@ router.post('/', async (req, res, next) => {
 });
 
 // Dispatch: Draft → Dispatched — sets vehicle + driver to On Trip (atomic)
-router.post('/:id/dispatch', async (req, res, next) => {
+router.post('/:id/dispatch', permit('POST /api/trips/:id/dispatch'), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -125,7 +126,7 @@ router.post('/:id/dispatch', async (req, res, next) => {
 });
 
 // Complete: Dispatched → Completed — requires final_odometer + fuel_consumed, inserts fuel log (atomic)
-router.post('/:id/complete', async (req, res, next) => {
+router.post('/:id/complete', permit('POST /api/trips/:id/complete'), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -172,7 +173,7 @@ router.post('/:id/complete', async (req, res, next) => {
 });
 
 // Cancel: Dispatched → Cancelled — reverts vehicle + driver to Available (atomic)
-router.post('/:id/cancel', async (req, res, next) => {
+router.post('/:id/cancel', permit('POST /api/trips/:id/cancel'), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();

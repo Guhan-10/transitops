@@ -1,10 +1,11 @@
 const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
+const { permit } = require('../permissions');
 
 router.use(auth);
 
-router.get('/', async (req, res, next) => {
+router.get('/', permit('GET /api/vehicles'), async (req, res, next) => {
   try {
     const { status, type, region } = req.query;
     let sql    = 'SELECT * FROM vehicles WHERE 1=1';
@@ -18,7 +19,7 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', permit('GET /api/vehicles/:id'), async (req, res, next) => {
   try {
     const [[row]] = await pool.execute('SELECT * FROM vehicles WHERE id = ?', [req.params.id]);
     if (!row) return res.status(404).json({ error: 'Vehicle not found' });
@@ -26,7 +27,7 @@ router.get('/:id', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/', async (req, res, next) => {
+router.post('/', permit('POST /api/vehicles'), async (req, res, next) => {
   try {
     const { registration_number, name, type, region, max_load_capacity, odometer, acquisition_cost, status } = req.body;
     if (!registration_number || !name || !type) {
@@ -48,7 +49,7 @@ router.post('/', async (req, res, next) => {
   }
 });
 
-router.put('/:id', async (req, res, next) => {
+router.put('/:id', permit('PUT /api/vehicles/:id'), async (req, res, next) => {
   try {
     const { registration_number, name, type, region, max_load_capacity, odometer, acquisition_cost, status } = req.body;
     const [[existing]] = await pool.execute('SELECT * FROM vehicles WHERE id = ?', [req.params.id]);
@@ -79,7 +80,7 @@ router.put('/:id', async (req, res, next) => {
   }
 });
 
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', permit('DELETE /api/vehicles/:id'), async (req, res, next) => {
   try {
     const [[vehicle]] = await pool.execute('SELECT status FROM vehicles WHERE id = ?', [req.params.id]);
     if (!vehicle) return res.status(404).json({ error: 'Vehicle not found' });

@@ -21,14 +21,6 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
-  const signup = useCallback(async (name, email, password, role) => {
-    const { data } = await client.post('/auth/signup', { name, email, password, role });
-    localStorage.setItem('transitops_token', data.token);
-    localStorage.setItem('transitops_user', JSON.stringify(data.user));
-    setUser(data.user);
-    return data.user;
-  }, []);
-
   const logout = useCallback(() => {
     localStorage.removeItem('transitops_token');
     localStorage.removeItem('transitops_user');
@@ -36,7 +28,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
