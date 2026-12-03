@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import client from '../api/client';
 import { StatusBadge } from './Dashboard';
+import { useCan } from '../context/AuthContext';
 
 const EMPTY = { registration_number: '', name: '', type: '', region: '', max_load_capacity: '', odometer: '', acquisition_cost: '', status: 'Available' };
 const STATUSES = ['Available', 'On Trip', 'In Shop', 'Retired'];
@@ -14,6 +15,11 @@ export default function Vehicles() {
   const [editId,   setEditId]     = useState(null);
   const [error,    setError]      = useState('');
   const [loading,  setLoading]    = useState(false);
+  const canDo     = useCan();
+  const canAdd    = canDo('POST /api/vehicles');
+  const canEdit   = canDo('PUT /api/vehicles/:id');
+  const canDelete = canDo('DELETE /api/vehicles/:id');
+  const showActions = canEdit || canDelete;
 
   function loadVehicles() {
     const params = {};
@@ -70,10 +76,12 @@ export default function Vehicles() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-xl font-bold text-gray-900">Vehicle Registry</h1>
-        <button id="btn-add-vehicle" onClick={openAdd}
-          className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors">
-          + Add Vehicle
-        </button>
+        {canAdd && (
+          <button id="btn-add-vehicle" onClick={openAdd}
+            className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors">
+            + Add Vehicle
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-3 mb-4">
@@ -91,14 +99,14 @@ export default function Vehicles() {
         <table className="min-w-full text-sm">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
-              {['Reg. Number','Name','Type','Region','Capacity (kg)','Odometer','Acq. Cost','Status','Actions'].map(h => (
+              {['Reg. Number','Name','Type','Region','Capacity (kg)','Odometer','Acq. Cost','Status', ...(showActions ? ['Actions'] : [])].map(h => (
                 <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {filtered.length === 0 && (
-              <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-400">No vehicles found</td></tr>
+              <tr><td colSpan={showActions ? 9 : 8} className="px-4 py-8 text-center text-gray-400">No vehicles found</td></tr>
             )}
             {filtered.map(v => (
               <tr key={v.id} className="hover:bg-gray-50">
@@ -110,12 +118,18 @@ export default function Vehicles() {
                 <td className="px-4 py-3 text-right">{Number(v.odometer).toLocaleString()}</td>
                 <td className="px-4 py-3 text-right">₹{Number(v.acquisition_cost).toLocaleString()}</td>
                 <td className="px-4 py-3"><StatusBadge status={v.status} /></td>
-                <td className="px-4 py-3 whitespace-nowrap space-x-2">
-                  <button id={`btn-edit-vehicle-${v.id}`} onClick={() => openEdit(v)}
-                    className="text-blue-600 hover:underline text-xs">Edit</button>
-                  <button id={`btn-delete-vehicle-${v.id}`} onClick={() => handleDelete(v.id)}
-                    className="text-red-500 hover:underline text-xs">Delete</button>
-                </td>
+                {showActions && (
+                  <td className="px-4 py-3 whitespace-nowrap space-x-2">
+                    {canEdit && (
+                      <button id={`btn-edit-vehicle-${v.id}`} onClick={() => openEdit(v)}
+                        className="text-blue-600 hover:underline text-xs">Edit</button>
+                    )}
+                    {canDelete && (
+                      <button id={`btn-delete-vehicle-${v.id}`} onClick={() => handleDelete(v.id)}
+                        className="text-red-500 hover:underline text-xs">Delete</button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

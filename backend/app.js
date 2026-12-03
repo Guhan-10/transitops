@@ -29,6 +29,24 @@ for (const [path, router] of require('./routes')) {
 }
 
 // ── Global error handler ─────────────────────────────────────────────────────
+// A well-formed id that points at nothing (e.g. vehicle_id 9999) fails the
+// foreign key in MySQL; answer 400 naming the field instead of a 500.
+const FOREIGN_KEYS = {
+  fk_trips_vehicle:   'Vehicle',
+  fk_trips_driver:    'Driver',
+  fk_maint_vehicle:   'Vehicle',
+  fk_fuel_vehicle:    'Vehicle',
+  fk_fuel_trip:       'Trip',
+  fk_expense_vehicle: 'Vehicle',
+};
+
+app.use((err, req, res, next) => {
+  if (err.code !== 'ER_NO_REFERENCED_ROW_2') return next(err);
+  const constraint = Object.keys(FOREIGN_KEYS).find(name => err.message.includes(`\`${name}\``));
+  const label = FOREIGN_KEYS[constraint] || 'A selected record';
+  res.status(400).json({ error: `${label}: the selected record doesn't exist. Refresh the page and choose again.` });
+});
+
 app.use((err, req, res, _next) => {
   console.error(err);
   res.status(err.status || 500).json({ error: err.message || 'Internal server error' });

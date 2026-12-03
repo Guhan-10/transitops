@@ -2,8 +2,11 @@ const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
 const { permit } = require('../permissions');
+const schemas  = require('../schemas');
+const { validateBody, validateIdParam } = require('../middleware/validate');
 
 router.use(auth);
+router.param('id', validateIdParam);
 
 // GET /api/drivers
 router.get('/', permit('GET /api/drivers'), async (req, res, next) => {
@@ -28,7 +31,7 @@ router.get('/:id', permit('GET /api/drivers/:id'), async (req, res, next) => {
 });
 
 // POST /api/drivers
-router.post('/', permit('POST /api/drivers'), async (req, res, next) => {
+router.post('/', permit('POST /api/drivers'), validateBody(schemas.driver), async (req, res, next) => {
   try {
     const { name, license_number, license_category, license_expiry, contact_number, safety_score, status } = req.body;
     if (!name || !license_number || !license_category || !license_expiry) {
@@ -51,7 +54,7 @@ router.post('/', permit('POST /api/drivers'), async (req, res, next) => {
 });
 
 // PUT /api/drivers/:id
-router.put('/:id', permit('PUT /api/drivers/:id'), async (req, res, next) => {
+router.put('/:id', permit('PUT /api/drivers/:id'), validateBody(schemas.driver, { partial: true }), async (req, res, next) => {
   try {
     const { name, license_number, license_category, license_expiry, contact_number, safety_score, status } = req.body;
     const [[existing]] = await pool.execute('SELECT * FROM drivers WHERE id = ?', [req.params.id]);

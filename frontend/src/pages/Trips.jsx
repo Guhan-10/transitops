@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import client from '../api/client';
 import { StatusBadge } from './Dashboard';
 import { Modal } from './Vehicles';
+import { useCan } from '../context/AuthContext';
 
 const EMPTY_TRIP = { source: '', destination: '', vehicle_id: '', driver_id: '', cargo_weight: '', planned_distance: '', revenue: '' };
 const EMPTY_COMPLETE = { final_odometer: '', fuel_consumed: '', fuel_cost: '' };
@@ -17,16 +18,23 @@ export default function Trips() {
   const [error,     setError]     = useState('');
   const [loading,   setLoading]   = useState(false);
   const [capacityWarn, setCapacityWarn] = useState('');
+  const canDo       = useCan();
+  const canCreate   = canDo('POST /api/trips');
+  const canDispatch = canDo('POST /api/trips/:id/dispatch');
+  const canComplete = canDo('POST /api/trips/:id/complete');
+  const canCancel   = canDo('POST /api/trips/:id/cancel');
+  const showActions = canDispatch || canComplete || canCancel;
 
   function loadTrips() { client.get('/trips').then(r => setTrips(r.data)).catch(() => {}); }
 
   useEffect(() => {
     loadTrips();
+    if (!canCreate) return; // the dropdown lists are only for the create form
     // Load only Available vehicles for dropdown
     client.get('/vehicles', { params: { status: 'Available' } }).then(r => setVehicles(r.data)).catch(() => {});
     // Load only Available drivers with valid license
     client.get('/drivers', { params: { status: 'Available' } }).then(r => setDrivers(r.data)).catch(() => {});
-  }, []);
+  }, [canCreate]);
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -97,24 +105,26 @@ export default function Trips() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-xl font-bold text-gray-900">Trip Management</h1>
-        <button id="btn-create-trip" onClick={() => { setForm(EMPTY_TRIP); setCapacityWarn(''); setError(''); setModal('create'); }}
-          className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg">
-          + Create Trip
-        </button>
+        {canCreate && (
+          <button id="btn-create-trip" onClick={() => { setForm(EMPTY_TRIP); setCapacityWarn(''); setError(''); setModal('create'); }}
+            className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg">
+            + Create Trip
+          </button>
+        )}
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
         <table className="min-w-full text-sm">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
-              {['ID','Route','Vehicle','Driver','Cargo (kg)','Distance','Revenue','Status','Actions'].map(h => (
+              {['ID','Route','Vehicle','Driver','Cargo (kg)','Distance','Revenue','Status', ...(showActions ? ['Actions'] : [])].map(h => (
                 <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {trips.length === 0 && (
-              <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-400">No trips found</td></tr>
+              <tr><td colSpan={showActions ? 9 : 8} className="px-4 py-8 text-center text-gray-400">No trips found</td></tr>
             )}
             {trips.map(t => (
               <tr key={t.id} className="hover:bg-gray-50">
@@ -130,18 +140,22 @@ export default function Trips() {
                 <td className="px-4 py-3 text-right">{Number(t.planned_distance).toLocaleString()}</td>
                 <td className="px-4 py-3 text-right">₹{Number(t.revenue).toLocaleString()}</td>
                 <td className="px-4 py-3"><StatusBadge status={t.status} /></td>
-                <td className="px-4 py-3 whitespace-nowrap space-x-2">
-                  {t.status === 'Draft' && (
+                {showActions && <td className="px-4 py-3 whitespace-nowrap space-x-2">
+                  {t.status === 'Draft' && canDispatch && (
                     <button id={`btn-dispatch-${t.id}`} onClick={() => handleAction(t.id, 'dispatch')}
                       className="text-xs bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700">Dispatch</button>
                   )}
                   {t.status === 'Dispatched' && (<>
-                    <button id={`btn-complete-${t.id}`} onClick={() => handleAction(t.id, 'complete')}
-                      className="text-xs bg-green-600 text-white px-2 py-1 rounded hover:bg-green-700">Complete</button>
-                    <button id={`btn-cancel-${t.id}`} onClick={() => handleAction(t.id, 'cancel')}
-                      className="text-xs bg-red-500 text-white px-2 py-1 rounded hover:bg-red-600">Cancel</button>
+                    {canComplete && (
+                      <button id={`btn-complete-${t.id}`} onClick={() => handleAction(t.id, 'complete')}
+                        className="text-xs bg-green-600 text-white px-2 py-1 rounded hover:bg-green-700">Complete</button>
+                    )}
+                    {canCancel && (
+                      <button id={`btn-cancel-${t.id}`} onClick={() => handleAction(t.id, 'cancel')}
+                        className="text-xs bg-red-500 text-white px-2 py-1 rounded hover:bg-red-600">Cancel</button>
+                    )}
                   </>)}
-                </td>
+                </td>}
               </tr>
             ))}
           </tbody>

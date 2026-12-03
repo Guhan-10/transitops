@@ -123,7 +123,7 @@ export default function Maintenance() {
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Estimated Cost ($)</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Estimated Cost (₹)</label>
               <input id="maint-cost" type="number" min="0" value={form.cost}
                 onChange={e => { setForm(f => ({ ...f, cost: e.target.value })); setError(''); }}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />

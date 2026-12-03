@@ -2,8 +2,11 @@ const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
 const { permit } = require('../permissions');
+const schemas  = require('../schemas');
+const { validateBody, validateIdParam } = require('../middleware/validate');
 
 router.use(auth);
+router.param('id', validateIdParam);
 
 router.get('/', permit('GET /api/maintenance'), async (req, res, next) => {
   try {
@@ -24,7 +27,7 @@ router.get('/', permit('GET /api/maintenance'), async (req, res, next) => {
 });
 
 // Create Open maintenance record — automatically sets vehicle status to In Shop
-router.post('/', permit('POST /api/maintenance'), async (req, res, next) => {
+router.post('/', permit('POST /api/maintenance'), validateBody(schemas.maintenance), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();

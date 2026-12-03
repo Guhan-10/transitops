@@ -2,8 +2,11 @@ const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
 const { permit } = require('../permissions');
+const schemas  = require('../schemas');
+const { validateBody, validateIdParam } = require('../middleware/validate');
 
 router.use(auth);
+router.param('id', validateIdParam);
 
 // GET /api/fuel-logs
 router.get('/', permit('GET /api/fuel-logs'), async (req, res, next) => {
@@ -25,7 +28,7 @@ router.get('/', permit('GET /api/fuel-logs'), async (req, res, next) => {
 });
 
 // POST /api/fuel-logs
-router.post('/', permit('POST /api/fuel-logs'), async (req, res, next) => {
+router.post('/', permit('POST /api/fuel-logs'), validateBody(schemas.fuelLog), async (req, res, next) => {
   try {
     const { vehicle_id, trip_id, liters, cost, log_date } = req.body;
     if (!vehicle_id || !liters || !cost || !log_date) {

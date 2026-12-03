@@ -4,32 +4,14 @@
  */
 const request = require('supertest');
 const app     = require('../app');
-const routers = require('../routes');
 const { ROLES, PERMISSIONS } = require('../permissions');
-const { currentDoc, withMatrix } = require('../scripts/permissions-doc');
+const { currentDoc, withMatrix, renderJson, currentJson } = require('../scripts/permissions-doc');
 const {
   pool, resetDb, createUser, insertVehicle, insertDriver,
-  insertTrip, insertFuelLog, insertExpense, insertMaintenance,
+  insertTrip, insertFuelLog, insertExpense, insertMaintenance, routesInCode,
 } = require('./helpers');
 
 afterAll(() => pool.end());
-
-// Every route defined in the code: { key: 'METHOD /api/path', handlers: [...] }
-function routesInCode() {
-  const found = [];
-  const collect = (prefix, stack) => {
-    for (const layer of stack) {
-      if (!layer.route) continue;
-      const path = prefix + (layer.route.path === '/' ? '' : layer.route.path);
-      for (const method of Object.keys(layer.route.methods)) {
-        found.push({ key: `${method.toUpperCase()} ${path}`, handlers: layer.route.stack.map(l => l.handle) });
-      }
-    }
-  };
-  collect('', app._router.stack);              // routes defined directly on the app (health)
-  for (const [prefix, router] of routers) collect(prefix, router.stack);
-  return found;
-}
 
 const PROTECTED = Object.keys(PERMISSIONS).filter(k => !PERMISSIONS[k].public);
 
@@ -94,6 +76,10 @@ describe('matrix matches the code (1.1 verification)', () => {
   test('docs/PERMISSIONS.md is up to date (npm run permissions:doc)', () => {
     const doc = currentDoc();
     expect(doc).toBe(withMatrix(doc));
+  });
+
+  test('frontend/src/generated/permissions.json is up to date (npm run permissions:doc)', () => {
+    expect(currentJson()).toBe(renderJson());
   });
 });
 

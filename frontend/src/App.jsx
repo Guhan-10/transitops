@@ -8,6 +8,7 @@ import Trips       from './pages/Trips';
 import Maintenance from './pages/Maintenance';
 import FuelExpenses from './pages/FuelExpenses';
 import Reports     from './pages/Reports';
+import { PAGES, canSee, visiblePages } from './permissions';
 
 // ── Private route wrapper ────────────────────────────────────────────────────
 function PrivateRoute({ children }) {
@@ -15,16 +16,23 @@ function PrivateRoute({ children }) {
   return user ? children : <Navigate to="/login" replace />;
 }
 
-// ── Sidebar nav ──────────────────────────────────────────────────────────────
-const NAV_ITEMS = [
-  { to: '/dashboard',   label: 'Dashboard' },
-  { to: '/vehicles',    label: 'Vehicles' },
-  { to: '/drivers',     label: 'Drivers' },
-  { to: '/trips',       label: 'Trips' },
-  { to: '/maintenance', label: 'Maintenance' },
-  { to: '/fuel',        label: 'Fuel & Expenses' },
-  { to: '/reports',     label: 'Reports' },
-];
+// ── Pages (which roles see each one is decided in permissions.js) ────────────
+const PAGE_COMPONENTS = {
+  '/dashboard':   Dashboard,
+  '/vehicles':    Vehicles,
+  '/drivers':     Drivers,
+  '/trips':       Trips,
+  '/maintenance': Maintenance,
+  '/fuel':        FuelExpenses,
+  '/reports':     Reports,
+};
+
+// A page the role can't use redirects to the dashboard, even if the URL is typed in.
+function RolePage({ page }) {
+  const { user } = useAuth();
+  const Page = PAGE_COMPONENTS[page.to];
+  return canSee(user.role, page) ? <Page /> : <Navigate to="/dashboard" replace />;
+}
 
 function Sidebar() {
   const { user, logout } = useAuth();
@@ -45,7 +53,7 @@ function Sidebar() {
         </span>
       </div>
       <nav className="flex-1 py-4">
-        {NAV_ITEMS.map(({ to, label }) => (
+        {visiblePages(user.role).map(({ to, label }) => (
           <NavLink
             key={to}
             to={to}
@@ -97,13 +105,9 @@ export default function App() {
               <PrivateRoute>
                 <AppShell>
                   <Routes>
-                    <Route path="/dashboard"   element={<Dashboard />} />
-                    <Route path="/vehicles"    element={<Vehicles />} />
-                    <Route path="/drivers"     element={<Drivers />} />
-                    <Route path="/trips"       element={<Trips />} />
-                    <Route path="/maintenance" element={<Maintenance />} />
-                    <Route path="/fuel"        element={<FuelExpenses />} />
-                    <Route path="/reports"     element={<Reports />} />
+                    {PAGES.map(page => (
+                      <Route key={page.to} path={page.to} element={<RolePage page={page} />} />
+                    ))}
                     <Route path="*"            element={<Navigate to="/dashboard" replace />} />
                   </Routes>
                 </AppShell>

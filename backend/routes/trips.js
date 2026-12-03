@@ -2,8 +2,11 @@ const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
 const { permit } = require('../permissions');
+const schemas  = require('../schemas');
+const { validateBody, validateIdParam } = require('../middleware/validate');
 
 router.use(auth);
+router.param('id', validateIdParam);
 
 router.get('/', permit('GET /api/trips'), async (req, res, next) => {
   try {
@@ -39,7 +42,7 @@ router.get('/:id', permit('GET /api/trips/:id'), async (req, res, next) => {
 });
 
 // Create trip (Draft) — validates vehicle, driver, and cargo weight
-router.post('/', permit('POST /api/trips'), async (req, res, next) => {
+router.post('/', permit('POST /api/trips'), validateBody(schemas.trip), async (req, res, next) => {
   try {
     const { source, destination, vehicle_id, driver_id, cargo_weight, planned_distance, revenue } = req.body;
     if (!source || !destination || !vehicle_id || !driver_id) {
@@ -126,7 +129,7 @@ router.post('/:id/dispatch', permit('POST /api/trips/:id/dispatch'), async (req,
 });
 
 // Complete: Dispatched → Completed — requires final_odometer + fuel_consumed, inserts fuel log (atomic)
-router.post('/:id/complete', permit('POST /api/trips/:id/complete'), async (req, res, next) => {
+router.post('/:id/complete', permit('POST /api/trips/:id/complete'), validateBody(schemas.tripComplete), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();

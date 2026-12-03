@@ -2,8 +2,11 @@ const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
 const { permit } = require('../permissions');
+const schemas  = require('../schemas');
+const { validateBody, validateIdParam } = require('../middleware/validate');
 
 router.use(auth);
+router.param('id', validateIdParam);
 
 router.get('/', permit('GET /api/vehicles'), async (req, res, next) => {
   try {
@@ -27,7 +30,7 @@ router.get('/:id', permit('GET /api/vehicles/:id'), async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/', permit('POST /api/vehicles'), async (req, res, next) => {
+router.post('/', permit('POST /api/vehicles'), validateBody(schemas.vehicle), async (req, res, next) => {
   try {
     const { registration_number, name, type, region, max_load_capacity, odometer, acquisition_cost, status } = req.body;
     if (!registration_number || !name || !type) {
@@ -49,7 +52,7 @@ router.post('/', permit('POST /api/vehicles'), async (req, res, next) => {
   }
 });
 
-router.put('/:id', permit('PUT /api/vehicles/:id'), async (req, res, next) => {
+router.put('/:id', permit('PUT /api/vehicles/:id'), validateBody(schemas.vehicle, { partial: true }), async (req, res, next) => {
   try {
     const { registration_number, name, type, region, max_load_capacity, odometer, acquisition_cost, status } = req.body;
     const [[existing]] = await pool.execute('SELECT * FROM vehicles WHERE id = ?', [req.params.id]);

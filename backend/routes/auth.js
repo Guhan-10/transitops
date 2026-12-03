@@ -2,6 +2,8 @@ const router   = require('express').Router();
 const bcrypt   = require('bcryptjs');
 const jwt      = require('jsonwebtoken');
 const pool     = require('../db');
+const schemas  = require('../schemas');
+const { validateBody } = require('../middleware/validate');
 
 // POST /api/auth/signup — closed (Stage 1.3). Accounts are created by the fleet:
 // the first admin with `npm run create-user`, everyone else by invite (Stage 4).
@@ -12,7 +14,7 @@ router.post('/signup', (req, res) => {
 });
 
 // POST /api/auth/login
-router.post('/login', async (req, res, next) => {
+router.post('/login', validateBody(schemas.login), async (req, res, next) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) {

@@ -104,6 +104,25 @@ async function insertMaintenance() {
   return { id: res.insertId, vehicle };
 }
 
+// Every route defined in the code: { key: 'METHOD /api/path', handlers: [...] }
+function routesInCode() {
+  const app     = require('../app');
+  const routers = require('../routes');
+  const found = [];
+  const collect = (prefix, stack) => {
+    for (const layer of stack) {
+      if (!layer.route) continue;
+      const path = prefix + (layer.route.path === '/' ? '' : layer.route.path);
+      for (const method of Object.keys(layer.route.methods)) {
+        found.push({ key: `${method.toUpperCase()} ${path}`, handlers: layer.route.stack.map(l => l.handle) });
+      }
+    }
+  };
+  collect('', app._router.stack);              // routes defined directly on the app (health)
+  for (const [prefix, router] of routers) collect(prefix, router.stack);
+  return found;
+}
+
 async function getRow(table, id) {
   const [[row]] = await pool.execute(`SELECT * FROM ${table} WHERE id = ?`, [id]);
   return row;
@@ -111,5 +130,5 @@ async function getRow(table, id) {
 
 module.exports = {
   pool, resetDb, createUser, insertVehicle, insertDriver,
-  insertTrip, insertFuelLog, insertExpense, insertMaintenance, getRow,
+  insertTrip, insertFuelLog, insertExpense, insertMaintenance, getRow, routesInCode,
 };

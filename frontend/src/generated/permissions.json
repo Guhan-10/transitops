@@ -1,0 +1,114 @@
+{
+  "GET /api/vehicles": [
+    "FleetManager",
+    "Driver",
+    "SafetyOfficer",
+    "FinancialAnalyst"
+  ],
+  "GET /api/vehicles/:id": [
+    "FleetManager",
+    "Driver",
+    "SafetyOfficer",
+    "FinancialAnalyst"
+  ],
+  "POST /api/vehicles": [
+    "FleetManager"
+  ],
+  "PUT /api/vehicles/:id": [
+    "FleetManager"
+  ],
+  "DELETE /api/vehicles/:id": [
+    "FleetManager"
+  ],
+  "GET /api/drivers": [
+    "FleetManager",
+    "SafetyOfficer"
+  ],
+  "GET /api/drivers/:id": [
+    "FleetManager",
+    "SafetyOfficer"
+  ],
+  "POST /api/drivers": [
+    "FleetManager",
+    "SafetyOfficer"
+  ],
+  "PUT /api/drivers/:id": [
+    "FleetManager",
+    "SafetyOfficer"
+  ],
+  "DELETE /api/drivers/:id": [
+    "FleetManager"
+  ],
+  "GET /api/trips": [
+    "FleetManager",
+    "Driver",
+    "FinancialAnalyst"
+  ],
+  "GET /api/trips/:id": [
+    "FleetManager",
+    "Driver",
+    "FinancialAnalyst"
+  ],
+  "POST /api/trips": [
+    "FleetManager"
+  ],
+  "POST /api/trips/:id/dispatch": [
+    "FleetManager"
+  ],
+  "POST /api/trips/:id/complete": [
+    "FleetManager"
+  ],
+  "POST /api/trips/:id/cancel": [
+    "FleetManager"
+  ],
+  "GET /api/maintenance": [
+    "FleetManager",
+    "SafetyOfficer"
+  ],
+  "POST /api/maintenance": [
+    "FleetManager",
+    "SafetyOfficer"
+  ],
+  "POST /api/maintenance/:id/close": [
+    "FleetManager",
+    "SafetyOfficer"
+  ],
+  "GET /api/fuel-logs": [
+    "FleetManager",
+    "FinancialAnalyst"
+  ],
+  "POST /api/fuel-logs": [
+    "FleetManager",
+    "FinancialAnalyst"
+  ],
+  "DELETE /api/fuel-logs/:id": [
+    "FleetManager",
+    "FinancialAnalyst"
+  ],
+  "GET /api/expenses": [
+    "FleetManager",
+    "FinancialAnalyst"
+  ],
+  "POST /api/expenses": [
+    "FleetManager",
+    "FinancialAnalyst"
+  ],
+  "DELETE /api/expenses/:id": [
+    "FleetManager",
+    "FinancialAnalyst"
+  ],
+  "GET /api/reports/dashboard": [
+    "FleetManager",
+    "Driver",
+    "SafetyOfficer",
+    "FinancialAnalyst"
+  ],
+  "GET /api/reports/summary": [
+    "FleetManager",
+    "FinancialAnalyst"
+  ],
+  "GET /api/reports/csv": [
+    "FleetManager",
+    "FinancialAnalyst"
+  ]
+}

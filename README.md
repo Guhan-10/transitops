@@ -102,6 +102,13 @@ No local MySQL? Start a throwaway one with Docker and set `DB_PORT=3307` in `.en
 docker run -d --name transitops-test-mysql -e MYSQL_ROOT_PASSWORD=root -p 127.0.0.1:3307:3306 mysql:8.4
 ```
 
+Frontend unit tests (no database needed):
+
+```bash
+cd frontend
+npm test
+```
+
 ### Hosting and CI
 
 See [docs/DEPLOY.md](docs/DEPLOY.md). Every pull request runs the tests and the frontend build;
@@ -119,6 +126,7 @@ transitops/
 ├── docs/
 │   ├── DEPLOY.md                 # Hosting + CI setup
 │   ├── PERMISSIONS.md            # Endpoint × role matrix (generated table + reasoning)
+│   ├── STAGE-1-CHECKLIST.md      # Stage 1 gate: evidence for each item
 │   └── v1/                       # Frozen v1 record (endpoints, freeze checklist)
 ├── scripts/db/
 │   ├── dump.sh                   # mysqldump + exact row counts
@@ -126,6 +134,7 @@ transitops/
 ├── backend/
 │   ├── app.js                    # Express app (routes, health check, errors)
 │   ├── permissions.js            # Permission matrix: who may call each endpoint
+│   ├── schemas.js                # Field rules for every write route (validation)
 │   ├── server.js                 # Entry point: loads .env, starts listening
 │   ├── db.js                     # mysql2 connection pool
 │   ├── .env.test.example         # Test database template
@@ -135,7 +144,7 @@ transitops/
 │   ├── middleware/
 │   │   ├── auth.js               # JWT Bearer verification
 │   │   ├── rbac.js               # requireRole(): 403 with a clear message
-│   │   └── validate.js           # Input validation helpers
+│   │   └── validate.js           # validateBody(): 400 naming each field to fix
 │   ├── routes/
 │   │   ├── index.js              # Router list and mount paths
 │   │   ├── auth.js               # /api/auth/login (signup is closed)
@@ -150,6 +159,8 @@ transitops/
 └── frontend/
     ├── .env.example              # VITE_API_URL
     └── src/
+        ├── permissions.js        # Role-aware menu and buttons (npm test: Vitest)
+        ├── generated/            # permissions.json, written by backend `npm run permissions:doc`
         ├── App.jsx               # Router + sidebar layout + PrivateRoute
         ├── api/client.js         # Axios instance with JWT interceptor
         ├── context/AuthContext.jsx
@@ -230,6 +241,13 @@ Full v1 inventory (30 endpoints): [docs/v1/ENDPOINTS.md](docs/v1/ENDPOINTS.md).
 
 ---
 
+## Input validation
+
+Every write is checked before it reaches the database (`backend/schemas.js`). A bad request gets
+`400` with a message that uses the form's labels, e.g.
+*"Please fix 2 fields. Registration Number: use the Indian format, e.g. KA01AB1234 or 22BH1234AA. Current Odometer: can't be negative."*
+The rules are summarised in [docs/STAGE-1-CHECKLIST.md](docs/STAGE-1-CHECKLIST.md#what-the-validation-rules-are).
+
 ## Business Rules (enforced server-side)
 
 All transitions run inside a single MySQL transaction.
@@ -252,6 +270,7 @@ All transitions run inside a single MySQL transaction.
 
 ## Roles
 
+Each role's sidebar shows only the pages it can use, and buttons for actions it can't take are hidden.
 Every endpoint is restricted by role; the full endpoint × role matrix is in
 [docs/PERMISSIONS.md](docs/PERMISSIONS.md). A refused request returns `403` with a message such as
 *"A Driver can't add vehicles. Only Fleet Manager can."*

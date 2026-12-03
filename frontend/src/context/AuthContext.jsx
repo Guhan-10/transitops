@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback } from 'react';
 import client from '../api/client';
+import { can } from '../permissions';
 
 const AuthContext = createContext(null);
 
@@ -38,4 +39,10 @@ export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
+}
+
+/** Returns a checker for the signed-in user: const canDo = useCan(); canDo('POST /api/vehicles') */
+export function useCan() {
+  const { user } = useAuth();
+  return key => Boolean(user) && can(user.role, key);
 }
