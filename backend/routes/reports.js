@@ -2,6 +2,7 @@ const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
 const { permit } = require('../permissions');
+const { vehicleSummary, summaryCsv } = require('../services/reports');
 
 router.use(auth);
 
@@ -45,100 +46,20 @@ router.get('/dashboard', permit('GET /api/reports/dashboard'), async (req, res, 
   } catch (err) { next(err); }
 });
 
+// Per-vehicle financials plus fleet totals: { vehicles: [...], totals: {...} }.
 router.get('/summary', permit('GET /api/reports/summary'), async (req, res, next) => {
   try {
-    const [rows] = await pool.execute(`
-      SELECT
-        v.id, v.name, v.registration_number, v.type, v.acquisition_cost, v.odometer, v.status,
-        COALESCE(SUM(DISTINCT fl.cost),   0) AS total_fuel_cost,
-        COALESCE(SUM(DISTINCT ml.cost),   0) AS total_maintenance_cost,
-        COALESCE(SUM(DISTINCT ex.amount), 0) AS total_expense_cost,
-        COALESCE(SUM(fl.liters),          0) AS total_liters,
-        COALESCE(SUM(t.planned_distance), 0) AS total_distance,
-        COALESCE(SUM(t.revenue),          0) AS total_revenue
-      FROM vehicles v
-      LEFT JOIN fuel_logs        fl ON fl.vehicle_id = v.id
-      LEFT JOIN maintenance_logs ml ON ml.vehicle_id = v.id
-      LEFT JOIN expenses         ex ON ex.vehicle_id = v.id
-      LEFT JOIN trips            t  ON t.vehicle_id  = v.id AND t.status = 'Completed'
-      GROUP BY v.id
-    `);
-
-    const result = rows.map(r => {
-      const fuelCost  = parseFloat(r.total_fuel_cost)        || 0;
-      const maintCost = parseFloat(r.total_maintenance_cost) || 0;
-      const expCost   = parseFloat(r.total_expense_cost)     || 0;
-      const totalOps  = fuelCost + maintCost + expCost;
-      const liters    = parseFloat(r.total_liters)           || 0;
-      const distance  = parseFloat(r.total_distance)         || 0;
-      const revenue   = parseFloat(r.total_revenue)          || 0;
-      const acqCost   = parseFloat(r.acquisition_cost)       || 1;
-      const fuelEff   = liters > 0 ? parseFloat((distance / liters).toFixed(2)) : 0;
-      const roi       = parseFloat(((revenue - (maintCost + fuelCost)) / acqCost).toFixed(4));
-
-      return {
-        ...r,
-        total_fuel_cost:        fuelCost,
-        total_maintenance_cost: maintCost,
-        total_expense_cost:     expCost,
-        total_operational_cost: parseFloat(totalOps.toFixed(2)),
-        fuel_efficiency:        fuelEff,
-        total_revenue:          revenue,
-        roi,
-      };
-    });
-
-    res.json(result);
+    res.json(await vehicleSummary(pool));
   } catch (err) { next(err); }
 });
 
+// Same numbers as /summary, as a spreadsheet-ready CSV (UTF-8 with BOM so Excel shows ₹).
 router.get('/csv', permit('GET /api/reports/csv'), async (req, res, next) => {
   try {
-    const [rows] = await pool.execute(`
-      SELECT
-        v.id, v.name, v.registration_number, v.type, v.acquisition_cost, v.odometer, v.status,
-        COALESCE(SUM(fl.cost),   0) AS total_fuel_cost,
-        COALESCE(SUM(ml.cost),   0) AS total_maintenance_cost,
-        COALESCE(SUM(ex.amount), 0) AS total_expense_cost,
-        COALESCE(SUM(fl.liters), 0) AS total_liters,
-        COALESCE(SUM(t.planned_distance), 0) AS total_distance,
-        COALESCE(SUM(t.revenue), 0) AS total_revenue
-      FROM vehicles v
-      LEFT JOIN fuel_logs        fl ON fl.vehicle_id = v.id
-      LEFT JOIN maintenance_logs ml ON ml.vehicle_id = v.id
-      LEFT JOIN expenses         ex ON ex.vehicle_id = v.id
-      LEFT JOIN trips            t  ON t.vehicle_id  = v.id AND t.status = 'Completed'
-      GROUP BY v.id
-    `);
-
-    const headers = [
-      'ID','Name','Registration','Type','Status','Odometer',
-      'Acquisition Cost','Total Revenue','Fuel Cost','Maintenance Cost',
-      'Other Expenses','Total Operational Cost','Fuel Efficiency (km/L)','ROI'
-    ];
-
-    const csvRows = rows.map(r => {
-      const fuelCost  = parseFloat(r.total_fuel_cost)        || 0;
-      const maintCost = parseFloat(r.total_maintenance_cost) || 0;
-      const expCost   = parseFloat(r.total_expense_cost)     || 0;
-      const totalOps  = fuelCost + maintCost + expCost;
-      const liters    = parseFloat(r.total_liters)           || 0;
-      const distance  = parseFloat(r.total_distance)         || 0;
-      const revenue   = parseFloat(r.total_revenue)          || 0;
-      const acqCost   = parseFloat(r.acquisition_cost)       || 1;
-      const fuelEff   = liters > 0 ? (distance / liters).toFixed(2) : '0';
-      const roi       = ((revenue - (maintCost + fuelCost)) / acqCost).toFixed(4);
-
-      return [
-        r.id, r.name, r.registration_number, r.type, r.status, r.odometer,
-        r.acquisition_cost, revenue.toFixed(2), fuelCost.toFixed(2), maintCost.toFixed(2),
-        expCost.toFixed(2), totalOps.toFixed(2), fuelEff, roi
-      ].join(',');
-    });
-
-    res.setHeader('Content-Type', 'text/csv');
+    const csv = summaryCsv(await vehicleSummary(pool));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="transitops_report.csv"');
-    res.send([headers.join(','), ...csvRows].join('\n'));
+    res.send('\uFEFF' + csv);
   } catch (err) { next(err); }
 });
 

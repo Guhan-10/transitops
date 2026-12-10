@@ -1,9 +1,11 @@
 /**
- * Runs once before the whole suite: (re)creates the test database from schema.sql.
+ * Runs once before the whole suite: (re)creates the test database from schema.sql
+ * (the v1 baseline), then applies every migration exactly as `npm run migrate` does.
  */
 const fs    = require('fs');
 const path  = require('path');
 const mysql = require('mysql2/promise');
+const { migrate } = require('../scripts/migrate');
 
 module.exports = async () => {
   require('./env');
@@ -26,6 +28,7 @@ module.exports = async () => {
     await conn.query(`CREATE DATABASE \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
     await conn.query(`USE \`${dbName}\``);
     await conn.query(schema);
+    await migrate(conn);
   } finally {
     await conn.end();
   }

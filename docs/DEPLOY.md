@@ -17,6 +17,17 @@ The repository must be named `transitops` for the Pages path to match `base` in
    ```bash
    mysql -h <host> -P <port> -u <user> -p --ssl-mode=REQUIRED < schema.sql
    ```
+3. Apply the migrations in `backend/migrations/` from your machine, with `DB_*` (and `DB_SSL=true`)
+   pointing at the hosted database:
+   ```bash
+   cd backend
+   npm run migrate -- --status   # see what is pending
+   npm run migrate
+   ```
+   For a database that already holds data, first prove the migration on a copy:
+   `scripts/db/dump.sh`, then `scripts/db/migrate-copy.sh backups/<dump>.sql` (restores into a
+   scratch database, migrates it, checks row counts; the real database is not touched).
+   Migrations are not run automatically on deploy, so a deploy that adds one needs this step too.
 
 ## 2. Backend
 

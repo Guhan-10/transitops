@@ -47,6 +47,18 @@ cp frontend/.env.example frontend/.env
 
 On Windows use `copy` instead of `cp`.
 
+### Apply database migrations
+
+`schema.sql` is the v1 baseline. Changes since then live in `backend/migrations/` and are applied,
+in order and only once, by:
+
+```bash
+cd backend
+npm run migrate            # add -- --status to list applied/pending without changing anything
+```
+
+Run it again whenever you pull a change that adds a migration.
+
 ### 3. Start the servers
 
 **Backend** (port 3001):
@@ -79,6 +91,21 @@ npm run create-user -- --name "Your Name" --email you@example.com --role FleetMa
 
 Use the same command with `--role Driver`, `SafetyOfficer` or `FinancialAnalyst` to add other
 users, until invites arrive in Stage 4.
+
+### Load the reference dataset (optional)
+
+A small made-up fleet (5 vehicles, 3 drivers, 20 trips) whose report totals were worked out by hand,
+for checking reports or demoing the app. It refuses to load into a database that already has data:
+
+```bash
+cd backend
+npm run seed:reference              # empty database
+npm run seed:reference -- --reset   # wipes every TransitOps table first
+```
+
+It adds one login per role (`manager@`, `driver@`, `safety@`, `finance@reference.test`, password
+`reference-demo` or `SEED_PASSWORD`). The expected totals are in
+[docs/reference-dataset/](docs/reference-dataset/README.md).
 
 ### 4. Run the tests
 
@@ -120,17 +147,20 @@ pushes to `main` deploy only when both pass.
 
 ```
 transitops/
-├── schema.sql                    # Run to create DB and all tables
+├── schema.sql                    # v1 baseline: run once to create DB and tables, then npm run migrate
 ├── .env.example                  # Backend env template (no secrets)
 ├── .github/workflows/ci.yml      # Tests on every PR; deploy on green main
 ├── docs/
 │   ├── DEPLOY.md                 # Hosting + CI setup
 │   ├── PERMISSIONS.md            # Endpoint × role matrix (generated table + reasoning)
 │   ├── STAGE-1-CHECKLIST.md      # Stage 1 gate: evidence for each item
+│   ├── STAGE-2-CHECKLIST.md      # Stage 2 progress and gate
+│   ├── reference-dataset/        # Hand-worked report totals (README + spreadsheet)
 │   └── v1/                       # Frozen v1 record (endpoints, freeze checklist)
 ├── scripts/db/
 │   ├── dump.sh                   # mysqldump + exact row counts
-│   └── verify-restore.sh         # Restore into empty DB, compare counts
+│   ├── verify-restore.sh         # Restore into empty DB, compare counts
+│   └── migrate-copy.sh           # Restore a dump into a scratch DB and migrate it (Stage 2.3 check)
 ├── backend/
 │   ├── app.js                    # Express app (routes, health check, errors)
 │   ├── permissions.js            # Permission matrix: who may call each endpoint
@@ -138,8 +168,13 @@ transitops/
 │   ├── server.js                 # Entry point: loads .env, starts listening
 │   ├── db.js                     # mysql2 connection pool
 │   ├── .env.test.example         # Test database template
+│   ├── migrations/               # Numbered SQL changes on top of schema.sql
+│   ├── seeds/                    # Reference dataset + its hand-worked expected totals
+│   ├── services/reports.js       # The one report calculation (summary screen and CSV)
 │   ├── scripts/
 │   │   ├── create-user.js        # npm run create-user (first admin, other users)
+│   │   ├── migrate.js            # npm run migrate
+│   │   ├── seed-reference.js     # npm run seed:reference
 │   │   └── permissions-doc.js    # npm run permissions:doc → docs/PERMISSIONS.md
 │   ├── middleware/
 │   │   ├── auth.js               # JWT Bearer verification
@@ -160,6 +195,7 @@ transitops/
     ├── .env.example              # VITE_API_URL
     └── src/
         ├── permissions.js        # Role-aware menu and buttons (npm test: Vitest)
+        ├── format.js             # ₹ / km / % display formats
         ├── generated/            # permissions.json, written by backend `npm run permissions:doc`
         ├── App.jsx               # Router + sidebar layout + PrivateRoute
         ├── api/client.js         # Axios instance with JWT interceptor
@@ -213,8 +249,8 @@ Full v1 inventory (30 endpoints): [docs/v1/ENDPOINTS.md](docs/v1/ENDPOINTS.md).
 |--------|----------------------------|---------------------------------------------|
 | GET    | /api/trips                 | `?status=Draft`                             |
 | POST   | /api/trips                 | Create trip (Draft) — validates all rules   |
-| POST   | /api/trips/:id/dispatch    | Draft → Dispatched (atomic transaction)     |
-| POST   | /api/trips/:id/complete    | Dispatched → Completed (atomic transaction) |
+| POST   | /api/trips/:id/dispatch    | Draft → Dispatched; records start odometer  |
+| POST   | /api/trips/:id/complete    | Dispatched → Completed; final odometer ≥ start, records actual distance |
 | POST   | /api/trips/:id/cancel      | Dispatched → Cancelled (atomic transaction) |
 
 ### Maintenance
@@ -236,8 +272,12 @@ Full v1 inventory (30 endpoints): [docs/v1/ENDPOINTS.md](docs/v1/ENDPOINTS.md).
 | Method | Path                    | Notes                          |
 |--------|-------------------------|--------------------------------|
 | GET    | /api/reports/dashboard  | KPI counts for dashboard       |
-| GET    | /api/reports/summary    | Per-vehicle cost + ROI metrics |
-| GET    | /api/reports/csv        | Downloads summary as CSV       |
+| GET    | /api/reports/summary    | `{ vehicles: [...], totals }`: revenue, costs, profit, ROI %, km driven, km/L |
+| GET    | /api/reports/csv        | The same numbers as CSV, plus a fleet total row |
+
+Revenue counts completed trips only; total cost = fuel + maintenance + other expenses;
+ROI = profit ÷ acquisition cost (blank when no acquisition cost is recorded); km/L uses distance
+actually driven on trips with a start and final odometer reading.
 
 ---
 
@@ -259,8 +299,8 @@ All transitions run inside a single MySQL transaction.
 | 3 | Drivers with expired licenses or `Suspended` status cannot be assigned |
 | 4 | A vehicle or driver already `On Trip` cannot be assigned again |
 | 5 | `cargo_weight` cannot exceed `max_load_capacity` |
-| 6 | Dispatch atomically sets vehicle + driver to `On Trip` |
-| 7 | Complete requires `final_odometer` + `fuel_consumed`; updates odometer, inserts fuel log, sets both `Available` |
+| 6 | Dispatch atomically sets vehicle + driver to `On Trip` and records the vehicle's odometer as the trip's start |
+| 7 | Complete requires `final_odometer` (≥ start) + `fuel_consumed`; records actual distance, updates odometer, inserts fuel log, sets both `Available` |
 | 8 | Cancel reverts vehicle + driver to `Available` |
 | 9 | Opening a maintenance record sets vehicle to `In Shop` |
 | 10 | Closing a maintenance record sets vehicle to `Available` (unless `Retired`) |

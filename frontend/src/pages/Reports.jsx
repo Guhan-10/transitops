@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import client, { API_URL } from '../api/client';
 import { StatusBadge } from './Dashboard';
+import { rupees, km, fixed2, percent } from '../format';
 
+// Every number here comes straight from GET /api/reports/summary — the same
+// function the CSV export uses — so the screen and the CSV always agree.
 export default function Reports() {
-  const [data,    setData]    = useState([]);
+  const [data,    setData]    = useState({ vehicles: [], totals: null });
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState('');
 
@@ -15,10 +18,8 @@ export default function Reports() {
 
   function handleCsvDownload() {
     const token = localStorage.getItem('transitops_token');
-    // Open in new tab; browser will handle the download
-    const url = `${API_URL}/api/reports/csv`;
-    fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => r.blob())
+    fetch(`${API_URL}/api/reports/csv`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => { if (!r.ok) throw new Error(); return r.blob(); })
       .then(blob => {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
@@ -29,10 +30,28 @@ export default function Reports() {
       .catch(() => alert('CSV export failed'));
   }
 
-  // Fleet utilization from summary
-  const totalVehicles = data.length;
-  const onTripCount   = data.filter(v => v.status === 'On Trip').length;
-  const utilPct       = totalVehicles > 0 ? Math.round((onTripCount / totalVehicles) * 100) : 0;
+  const { vehicles, totals } = data;
+  const onTrip  = vehicles.filter(v => v.status === 'On Trip').length;
+  const utilPct = vehicles.length > 0 ? Math.round((onTrip / vehicles.length) * 100) : 0;
+  const noRoi   = vehicles.filter(v => v.roi_pct == null).length;
+
+  const cards = totals ? [
+    { label: 'Vehicles',          value: totals.vehicles,           tone: 'blue'  },
+    { label: 'Fleet Utilization', value: `${utilPct}%`,             tone: 'blue'  },
+    { label: 'Revenue',           value: rupees(totals.revenue),    tone: 'green' },
+    { label: 'Total Cost',        value: rupees(totals.total_cost), tone: 'gray'  },
+    { label: 'Profit',            value: rupees(totals.profit),     tone: totals.profit >= 0 ? 'green' : 'red' },
+  ] : [];
+  const TONES = {
+    blue:  'bg-blue-50 border-blue-200 text-blue-800',
+    green: 'bg-green-50 border-green-200 text-green-800',
+    gray:  'bg-gray-50 border-gray-200 text-gray-800',
+    red:   'bg-red-50 border-red-200 text-red-700',
+  };
+
+  const HEADERS = ['Vehicle', 'Status', 'Trips', 'Revenue', 'Fuel', 'Maintenance', 'Other',
+    'Total Cost', 'Profit', 'Driven (km)', 'km/L', 'ROI'];
+  const num = 'px-4 py-3 text-right whitespace-nowrap';
 
   return (
     <div>
@@ -44,67 +63,90 @@ export default function Reports() {
         </button>
       </div>
 
-      {/* Summary stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
-        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
-          <p className="text-xs text-blue-600 uppercase font-semibold tracking-wide">Total Vehicles</p>
-          <p className="text-2xl font-bold text-blue-800 mt-1">{totalVehicles}</p>
-        </div>
-        <div className="bg-green-50 border border-green-200 rounded-xl p-4">
-          <p className="text-xs text-green-600 uppercase font-semibold tracking-wide">Fleet Utilization</p>
-          <p className="text-2xl font-bold text-green-800 mt-1">{utilPct}%</p>
-        </div>
-        <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
-          <p className="text-xs text-gray-600 uppercase font-semibold tracking-wide">Total Ops Cost</p>
-          <p className="text-2xl font-bold text-gray-800 mt-1">
-            ₹{data.reduce((s, v) => s + Number(v.total_operational_cost), 0).toLocaleString()}
-          </p>
-        </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
+        {cards.map(c => (
+          <div key={c.label} className={`border rounded-xl p-4 ${TONES[c.tone]}`}>
+            <p className="text-xs uppercase font-semibold tracking-wide opacity-80">{c.label}</p>
+            <p className="text-xl font-bold mt-1">{c.value}</p>
+          </div>
+        ))}
       </div>
 
       {loading && <p className="text-gray-400">Loading…</p>}
       {error   && <p className="text-red-600">{error}</p>}
 
       {!loading && !error && (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                {[
-                  'Vehicle', 'Status', 'Odometer',
-                  'Total Revenue', 'Fuel Cost', 'Maint. Cost', 'Other', 'Total Ops Cost',
-                  'Fuel Eff. (km/L)', 'ROI'
-                ].map(h => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {data.length === 0 && (
-                <tr><td colSpan={10} className="px-4 py-8 text-center text-gray-400">No data</td></tr>
-              )}
-              {data.map(v => (
-                <tr key={v.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3">
-                    <div className="font-medium">{v.name}</div>
-                    <div className="text-xs text-gray-400">{v.registration_number}</div>
-                  </td>
-                  <td className="px-4 py-3"><StatusBadge status={v.status} /></td>
-                  <td className="px-4 py-3 text-right">{Number(v.odometer).toLocaleString()}</td>
-                  <td className="px-4 py-3 text-right">₹{Number(v.total_revenue).toLocaleString()}</td>
-                  <td className="px-4 py-3 text-right">₹{Number(v.total_fuel_cost).toLocaleString()}</td>
-                  <td className="px-4 py-3 text-right">₹{Number(v.total_maintenance_cost).toLocaleString()}</td>
-                  <td className="px-4 py-3 text-right">₹{Number(v.total_expense_cost).toLocaleString()}</td>
-                  <td className="px-4 py-3 text-right font-semibold">₹{Number(v.total_operational_cost).toLocaleString()}</td>
-                  <td className="px-4 py-3 text-right">{v.fuel_efficiency}</td>
-                  <td className={`px-4 py-3 text-right font-semibold ${Number(v.roi) >= 0 ? 'text-green-700' : 'text-red-600'}`}>
-                    {(Number(v.roi) * 100).toFixed(1)}%
-                  </td>
+        <>
+          <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="bg-gray-50 border-b border-gray-200">
+                <tr>
+                  {HEADERS.map(h => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {vehicles.length === 0 && (
+                  <tr><td colSpan={HEADERS.length} className="px-4 py-8 text-center text-gray-400">No data</td></tr>
+                )}
+                {vehicles.map(v => (
+                  <tr key={v.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3">
+                      <div className="font-medium">{v.name}</div>
+                      <div className="text-xs text-gray-400">{v.registration_number}</div>
+                    </td>
+                    <td className="px-4 py-3"><StatusBadge status={v.status} /></td>
+                    <td className={num}>{v.completed_trips}</td>
+                    <td className={num}>{rupees(v.revenue)}</td>
+                    <td className={num}>{rupees(v.fuel_cost)}</td>
+                    <td className={num}>{rupees(v.maintenance_cost)}</td>
+                    <td className={num}>{rupees(v.other_expenses)}</td>
+                    <td className={`${num} font-semibold`}>{rupees(v.total_cost)}</td>
+                    <td className={`${num} font-semibold ${v.profit >= 0 ? 'text-green-700' : 'text-red-600'}`}>{rupees(v.profit)}</td>
+                    <td className={num}>{km(v.distance_driven)}</td>
+                    <td className={num} title={v.fuel_efficiency == null ? 'No completed trip with a distance and fuel reading yet' : undefined}>
+                      {fixed2(v.fuel_efficiency)}
+                    </td>
+                    <td className={`${num} font-semibold ${v.roi_pct == null ? 'text-gray-400' : v.roi_pct >= 0 ? 'text-green-700' : 'text-red-600'}`}
+                      title={v.roi_pct == null ? 'No acquisition cost recorded for this vehicle' : undefined}>
+                      {percent(v.roi_pct)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              {totals && vehicles.length > 0 && (
+                <tfoot className="bg-gray-50 border-t border-gray-200 font-semibold">
+                  <tr>
+                    <td className="px-4 py-3" colSpan={2}>Fleet total</td>
+                    <td className={num}>{totals.completed_trips}</td>
+                    <td className={num}>{rupees(totals.revenue)}</td>
+                    <td className={num}>{rupees(totals.fuel_cost)}</td>
+                    <td className={num}>{rupees(totals.maintenance_cost)}</td>
+                    <td className={num}>{rupees(totals.other_expenses)}</td>
+                    <td className={num}>{rupees(totals.total_cost)}</td>
+                    <td className={`${num} ${totals.profit >= 0 ? 'text-green-700' : 'text-red-600'}`}>{rupees(totals.profit)}</td>
+                    <td className={num}>{km(totals.distance_driven)}</td>
+                    <td className={num}>{fixed2(totals.fuel_efficiency)}</td>
+                    <td className={num}></td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+
+          <ul className="mt-3 text-xs text-gray-500 space-y-1">
+            <li>Revenue counts completed trips only. Total cost = fuel + maintenance + other expenses. ROI = profit ÷ acquisition cost.</li>
+            <li>km/L uses the distance actually driven (end minus start odometer) and the fuel used on those trips.</li>
+            {totals?.trips_without_distance > 0 && (
+              <li id="note-no-distance">
+                {totals.trips_without_distance} completed trip{totals.trips_without_distance === 1 ? '' : 's'} from before v2 had no
+                start odometer, so {totals.trips_without_distance === 1 ? 'it is' : 'they are'} left out of distance and km/L.
+              </li>
+            )}
+            {noRoi > 0 && <li>ROI shows “—” where no acquisition cost is recorded.</li>}
+          </ul>
+        </>
       )}
     </div>
   );

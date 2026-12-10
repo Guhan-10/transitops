@@ -32,7 +32,7 @@ sed -e "s/^CREATE DATABASE \/\*!32312 IF NOT EXISTS\*\/ \`$SOURCE_DB\`/CREATE DA
 
 FAIL=0
 while IFS=$'\t' read -r table expected; do
-  actual=$(mysql "${HOST_ARGS[@]}" -N -B -e "SELECT COUNT(*) FROM \`$SCRATCH\`.\`$table\`")
+  actual=$(mysql "${HOST_ARGS[@]}" -N -B -e "SELECT COUNT(*) FROM \`$SCRATCH\`.\`$table\`" < /dev/null)
   if [ "$actual" = "$expected" ]; then
     printf 'OK    %-20s %s\n' "$table" "$actual"
   else

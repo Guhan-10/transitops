@@ -84,7 +84,7 @@ router.post('/', permit('POST /api/trips'), validateBody(schemas.trip), async (r
   } catch (err) { next(err); }
 });
 
-// Dispatch: Draft → Dispatched — sets vehicle + driver to On Trip (atomic)
+// Dispatch: Draft → Dispatched — records start odometer, sets vehicle + driver to On Trip (atomic)
 router.post('/:id/dispatch', permit('POST /api/trips/:id/dispatch'), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
@@ -113,7 +113,11 @@ router.post('/:id/dispatch', permit('POST /api/trips/:id/dispatch'), async (req,
       return res.status(409).json({ error: "Driver's license has expired" });
     }
 
-    await conn.execute("UPDATE trips    SET status = 'Dispatched' WHERE id = ?", [req.params.id]);
+    // The vehicle's odometer right now is where this trip starts.
+    await conn.execute(
+      "UPDATE trips SET status = 'Dispatched', start_odometer = ?, dispatched_at = NOW() WHERE id = ?",
+      [vehicle.odometer, req.params.id]
+    );
     await conn.execute("UPDATE vehicles SET status = 'On Trip'    WHERE id = ?", [trip.vehicle_id]);
     await conn.execute("UPDATE drivers  SET status = 'On Trip'    WHERE id = ?", [trip.driver_id]);
 
@@ -128,7 +132,8 @@ router.post('/:id/dispatch', permit('POST /api/trips/:id/dispatch'), async (req,
   }
 });
 
-// Complete: Dispatched → Completed — requires final_odometer + fuel_consumed, inserts fuel log (atomic)
+// Complete: Dispatched → Completed — requires final_odometer (≥ start) + fuel_consumed,
+// records actual distance, inserts fuel log (atomic)
 router.post('/:id/complete', permit('POST /api/trips/:id/complete'), validateBody(schemas.tripComplete), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
@@ -147,12 +152,25 @@ router.post('/:id/complete', permit('POST /api/trips/:id/complete'), validateBod
       return res.status(409).json({ error: `Cannot complete a trip with status: ${trip.status}` });
     }
 
+    // Trips dispatched before v2 have no start reading; they complete with no actual distance.
+    const start = trip.start_odometer == null ? null : Number(trip.start_odometer);
+    if (start != null && Number(final_odometer) < start) {
+      await conn.rollback();
+      return res.status(400).json({
+        error: `Final Odometer Reading: must be at least the start reading of ${start.toLocaleString('en-IN')} km.`,
+      });
+    }
+
     const fuelCost = parseFloat(req.body.fuel_cost) || 0;
     const today    = new Date().toISOString().slice(0, 10);
 
     await conn.execute(
-      `UPDATE trips SET status = 'Completed', final_odometer = ?, fuel_consumed = ? WHERE id = ?`,
-      [final_odometer, fuel_consumed, req.params.id]
+      `UPDATE trips
+          SET status = 'Completed', final_odometer = ?, fuel_consumed = ?,
+              actual_distance = IF(start_odometer IS NULL, NULL, ? - start_odometer),
+              completed_at = NOW()
+        WHERE id = ?`,
+      [final_odometer, fuel_consumed, final_odometer, req.params.id]
     );
     await conn.execute(
       `UPDATE vehicles SET status = 'Available', odometer = ? WHERE id = ?`,

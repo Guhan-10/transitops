@@ -98,6 +98,7 @@ export default function Trips() {
     } finally { setLoading(false); }
   }
 
+  const startOdometer = trips.find(t => t.id === activeTrip)?.start_odometer ?? null;
   const today = new Date().toISOString().slice(0, 10);
   const validDrivers = drivers.filter(d => new Date(d.license_expiry) >= new Date() && d.status === 'Available');
 
@@ -117,14 +118,14 @@ export default function Trips() {
         <table className="min-w-full text-sm">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
-              {['ID','Route','Vehicle','Driver','Cargo (kg)','Distance','Revenue','Status', ...(showActions ? ['Actions'] : [])].map(h => (
+              {['ID','Route','Vehicle','Driver','Cargo (kg)','Planned (km)','Driven (km)','Revenue','Status', ...(showActions ? ['Actions'] : [])].map(h => (
                 <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {trips.length === 0 && (
-              <tr><td colSpan={showActions ? 9 : 8} className="px-4 py-8 text-center text-gray-400">No trips found</td></tr>
+              <tr><td colSpan={showActions ? 10 : 9} className="px-4 py-8 text-center text-gray-400">No trips found</td></tr>
             )}
             {trips.map(t => (
               <tr key={t.id} className="hover:bg-gray-50">
@@ -137,7 +138,14 @@ export default function Trips() {
                 <td className="px-4 py-3">{t.vehicle_name} <span className="text-gray-400 text-xs">({t.registration_number})</span></td>
                 <td className="px-4 py-3">{t.driver_name}</td>
                 <td className="px-4 py-3 text-right">{Number(t.cargo_weight).toLocaleString()}</td>
-                <td className="px-4 py-3 text-right">{Number(t.planned_distance).toLocaleString()}</td>
+                <td className="px-4 py-3 text-right">{Number(t.planned_distance).toLocaleString('en-IN')}</td>
+                <td className="px-4 py-3 text-right whitespace-nowrap">
+                  {t.actual_distance != null
+                    ? Number(t.actual_distance).toLocaleString('en-IN')
+                    : t.status === 'Completed'
+                      ? <span className="text-xs text-gray-400 italic" title="Completed before v2 recorded a start odometer">no actual distance</span>
+                      : <span className="text-gray-300">—</span>}
+                </td>
                 <td className="px-4 py-3 text-right">₹{Number(t.revenue).toLocaleString()}</td>
                 <td className="px-4 py-3"><StatusBadge status={t.status} /></td>
                 {showActions && <td className="px-4 py-3 whitespace-nowrap space-x-2">
@@ -223,6 +231,11 @@ export default function Trips() {
       {modal === 'complete' && (
         <Modal title="Complete Trip" onClose={() => setModal(null)}>
           <form onSubmit={handleCompleteSubmit} className="space-y-3">
+            {startOdometer != null && (
+              <p id="complete-start-reading" className="text-xs text-gray-600 bg-gray-50 rounded p-2">
+                Started at {Number(startOdometer).toLocaleString('en-IN')} km — the final reading can't be lower.
+              </p>
+            )}
             {[
               { name: 'final_odometer', label: 'Final Odometer Reading', required: true },
               { name: 'fuel_consumed',  label: 'Fuel Consumed (liters)',  required: true },
@@ -230,7 +243,8 @@ export default function Trips() {
             ].map(({ name, label, required }) => (
               <div key={name}>
                 <label className="block text-xs font-medium text-gray-600 mb-1">{label}</label>
-                <input id={`complete-${name}`} name={name} type="number" min="0" required={required}
+                <input id={`complete-${name}`} name={name} type="number" step="any" required={required}
+                  min={name === 'final_odometer' && startOdometer != null ? Number(startOdometer) : 0}
                   value={completeForm[name]}
                   onChange={e => setCompleteForm(f => ({ ...f, [e.target.name]: e.target.value }))}
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
