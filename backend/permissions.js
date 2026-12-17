@@ -26,17 +26,23 @@ const PERMISSIONS = {
   'GET /api/vehicles/:id':             { roles: ALL,          action: 'view a vehicle' },
   'POST /api/vehicles':                { roles: [FM],         action: 'add vehicles' },
   'PUT /api/vehicles/:id':             { roles: [FM],         action: 'edit vehicles' },
-  'DELETE /api/vehicles/:id':          { roles: [FM],         action: 'delete vehicles' },
+  'DELETE /api/vehicles/:id':          { roles: [FM],         action: 'delete or archive vehicles' },
+  'POST /api/vehicles/:id/status':     { roles: [FM],         action: 'retire or reinstate vehicles' },
+  'POST /api/vehicles/:id/restore':    { roles: [FM],         action: 'restore archived vehicles' },
 
   'GET /api/drivers':                  { roles: [FM, SO],     action: 'view drivers' },
   'GET /api/drivers/:id':              { roles: [FM, SO],     action: 'view a driver' },
   'POST /api/drivers':                 { roles: [FM, SO],     action: 'add drivers' },
   'PUT /api/drivers/:id':              { roles: [FM, SO],     action: 'edit drivers' },
-  'DELETE /api/drivers/:id':           { roles: [FM],         action: 'delete drivers' },
+  'DELETE /api/drivers/:id':           { roles: [FM],         action: 'delete or archive drivers' },
+  'POST /api/drivers/:id/status':      { roles: [FM, SO],     action: "change a driver's duty status" },
+  'POST /api/drivers/:id/restore':     { roles: [FM],         action: 'restore archived drivers' },
 
   'GET /api/trips':                    { roles: [FM, DR, FA], action: 'view trips' },
   'GET /api/trips/:id':                { roles: [FM, DR, FA], action: 'view a trip' },
   'POST /api/trips':                   { roles: [FM],         action: 'create trips' },
+  'PUT /api/trips/:id':                { roles: [FM],         action: 'edit draft trips' },
+  'DELETE /api/trips/:id':             { roles: [FM],         action: 'delete draft trips' },
   'POST /api/trips/:id/dispatch':      { roles: [FM],         action: 'dispatch trips' },
   'POST /api/trips/:id/complete':      { roles: [FM],         action: 'complete trips' },
   'POST /api/trips/:id/cancel':        { roles: [FM],         action: 'cancel trips' },
@@ -56,6 +62,7 @@ const PERMISSIONS = {
   'GET /api/reports/dashboard':        { roles: ALL,          action: 'view the dashboard' },
   'GET /api/reports/summary':          { roles: [FM, FA],     action: 'view cost reports' },
   'GET /api/reports/csv':              { roles: [FM, FA],     action: 'export cost reports' },
+  'GET /api/reports/trips':            { roles: [FM, FA],     action: 'view trip profit reports' },
 };
 
 /** Route middleware enforcing the matrix entry for `key`. Throws at startup if the key is missing. */

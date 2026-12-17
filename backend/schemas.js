@@ -25,7 +25,13 @@ const vehicle = {
   max_load_capacity:   number('Max Load Capacity (kg)', 100000),     // heaviest Indian trucks carry ~50 t
   odometer:            number('Current Odometer', 2000000),
   acquisition_cost:    number('Acquisition Cost (₹)', 100000000),    // ₹10 crore
+  // Stage 2.4: status changes only through trips, maintenance or POST /api/vehicles/:id/status;
+  // here it is accepted only when it doesn't change anything (the edit form sends the whole row back).
   status:              { type: 'enum', label: 'Status', values: VEHICLE_STATUSES },
+};
+
+const vehicleStatus = {
+  status: { type: 'enum', label: 'Status', values: VEHICLE_STATUSES, required: true },
 };
 
 const driver = {
@@ -35,7 +41,12 @@ const driver = {
   license_expiry:   date('License Expiry'),
   contact_number:   { type: 'mobile', label: 'Contact Number' },
   safety_score:     number('Safety Score', 100),
+  // Stage 2.4: only through POST /api/drivers/:id/status; accepted here only when it changes nothing.
   status:           { type: 'enum', label: 'Status', values: DRIVER_STATUSES },
+};
+
+const driverStatus = {
+  status: { type: 'enum', label: 'Status', values: DRIVER_STATUSES, required: true },
 };
 
 const trip = {
@@ -68,11 +79,21 @@ const fuelLog = {
   log_date:   date('Date'),
 };
 
+// Stage 2.7: trip costs a driver runs into, plus vehicle-level ones. Old free-text types stay readable.
+const EXPENSE_TYPES = [
+  'Toll', 'Driver food', 'Lodging / freshen-up', 'On-road repair', 'Parking',
+  'Loading / unloading', 'Permit', 'Insurance', 'Fine', 'Other',
+];
+
 const expense = {
   vehicle_id:   id('Vehicle'),
-  type:         text('Expense Type', 50, true),
+  trip_id:      id('Trip', false),
+  type:         { type: 'enum', label: 'Expense Type', values: EXPENSE_TYPES, required: true },
   amount:       number('Amount (₹)', 100000000, { required: true, positive: true }),
   expense_date: date('Date'),
 };
 
-module.exports = { login, vehicle, driver, trip, tripComplete, maintenance, fuelLog, expense };
+module.exports = {
+  login, vehicle, vehicleStatus, driver, driverStatus, trip, tripComplete, maintenance, fuelLog, expense,
+  VEHICLE_STATUSES, DRIVER_STATUSES, EXPENSE_TYPES,
+};

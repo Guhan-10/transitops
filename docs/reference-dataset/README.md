@@ -5,10 +5,10 @@ screen and the CSV export must show exactly these numbers.
 
 | File | What it is |
 |------|------------|
-| [`backend/seeds/reference.js`](../../backend/seeds/reference.js) | The data: 5 vehicles, 3 drivers, 20 trips, 19 fuel logs, 6 maintenance jobs, 10 expenses, 4 users |
-| [`reference-totals.xlsx`](reference-totals.xlsx) | The same rows, one tab per table, with a **Totals** tab built from `SUMIFS`/`COUNTIFS` formulas so you can check every figure yourself |
+| [`backend/seeds/reference.js`](../../backend/seeds/reference.js) | The data: 5 vehicles, 3 drivers, 20 trips, 19 fuel logs, 6 maintenance jobs, 13 expenses (11 linked to a trip), 4 users |
+| [`reference-totals.xlsx`](reference-totals.xlsx) | The same rows, one tab per table, with **Totals** and **Trip profit** tabs built from `SUMIFS`/`COUNTIFS` formulas so you can check every figure yourself |
 | [`backend/seeds/reference-expected.js`](../../backend/seeds/reference-expected.js) | The hand totals as literal numbers; the tests compare against these |
-| `backend/tests/reports.test.js` | Loads the dataset and checks the API and the CSV against the hand totals |
+| `backend/tests/reports.test.js` | Loads the dataset and checks the API and both CSVs against the hand totals |
 
 Load it in one command (into an empty database, or `-- --reset` to wipe first):
 
@@ -31,6 +31,8 @@ npm run seed:reference
 | Draft trips with revenue (T18, T19) and one still on the road (T20) | V2, V3, V5 | Not completed, so no revenue yet |
 | Trips completed under v1, no start odometer (T01, T02) | V1, V3 | No actual distance: left out of km driven and km/L |
 | Paise amounts (₹665.50, ₹26,250.75, ₹2,950.25) | V1, V3 | Totals must be right to the paisa, not just the rupee |
+| Trip costs linked to trips; a permit and insurance not linked | all | Trip profit counts only trip costs; vehicle totals count both |
+| Two costs on one trip (T05 toll + lodging, T08 food + puncture) | V3 | Per-trip sums must add every line, not just one |
 
 ## How each number is worked out
 
@@ -41,6 +43,8 @@ npm run seed:reference
 - **ROI (%)** = profit ÷ acquisition cost × 100, to 2 decimals. Shown as "—" when no acquisition cost is recorded.
 - **Driven (km)**: the sum of the actual distance (final − start odometer) of completed trips that have a start reading.
 - **km/L** = driven km ÷ fuel used on those same trips, to 2 decimals.
+- **Trip profit** (Stage 2.7) = trip revenue − fuel logged against the trip − expenses logged against the trip.
+  Fuel and expenses not linked to a trip (fills between trips, permits, insurance) count for the vehicle only.
 
 ## Hand working
 
@@ -62,8 +66,8 @@ npm run seed:reference
 **V3 — Eicher Pro 2049 (KA05EF3003), acquisition ₹15,00,000**
 - Completed: T02 ₹28,000 (v1, no start), T05 ₹32,000, T08 ₹30,500, T12 ₹27,000, T16 ₹26,250.75 → **5 trips, ₹1,43,750.75**. T19 draft.
 - Fuel: 5,700 + 6,650 + 6,460 + 5,557.50 + 5,415 → **₹29,782.50**, 60 + 70 + 68 + 58.5 + 57 = **313.5 L**
-- Maintenance **₹18,500.00**. Other 3,200 + 2,950.25 + 1,500 = **₹7,650.25**
-- Total **₹55,932.75**. Profit **₹87,818.00**. ROI 87,818 ÷ 15,00,000 = 5.8545 % → **5.85 %**
+- Maintenance **₹18,500.00**. Other 3,200 + 800 + 400 + 350 + 2,950.25 + 1,500 = **₹9,200.25**
+- Total 29,782.50 + 18,500 + 9,200.25 = **₹57,482.75**. Profit 1,43,750.75 − 57,482.75 = **₹86,268.00**. ROI 86,268 ÷ 15,00,000 = 5.7512 % → **5.75 %**
 - Driven 422 + 407 + 351 + 349 = **1,529 km** on 70 + 68 + 58.5 + 57 = 253.5 L → **6.03 km/L**. 1 trip without actual distance (T02).
 
 **V4 — Mahindra Bolero Pik-Up (MH12GH4004), acquisition ₹9,00,000, In Shop, no trips**
@@ -78,13 +82,44 @@ npm run seed:reference
 - Driven 162 + 156 = **318 km** on 35 L → **9.09 km/L**
 
 **Fleet total**
-- 15 completed trips. Revenue **₹2,14,250.75**. Fuel **₹52,298.00** (550.5 L). Maintenance **₹34,400.00**. Other **₹30,790.25**
-- Total cost **₹1,17,488.25**. Profit **₹96,762.50**
+- 15 completed trips. Revenue **₹2,14,250.75**. Fuel **₹52,298.00** (550.5 L). Maintenance **₹34,400.00**. Other 1,020 + 3,180 + 9,200.25 + 18,000 + 940 = **₹32,340.25**
+- Total cost **₹1,19,038.25**. Profit **₹95,212.50**
 - Driven 378 + 436 + 1,529 + 318 = **2,661 km** on 34 + 37 + 253.5 + 35 = 359.5 L → **7.40 km/L**. 2 trips without actual distance.
+
+## Trip profit (Stage 2.7)
+
+Each completed trip: revenue − its own fuel fill − the expenses logged against it.
+
+| Trip | Vehicle | Revenue | Fuel | Trip expenses | Profit |
+|------|---------|--------:|-----:|---------------|-------:|
+| T01 | V1 | 3,800 | 570 | — | **3,230.00** |
+| T02 | V3 | 28,000 | 5,700 | — | **22,300.00** |
+| T03 | V1 | 9,000 | 1,330 | toll 450 | **7,220.00** |
+| T04 | V2 | 8,000 | 1,140 | toll 680 | **6,180.00** |
+| T05 | V3 | 32,000 | 6,650 | toll 3,200 + lodging 800 = 4,000 | **21,350.00** |
+| T06 | V1 | 8,500 | 1,235 | toll 450 | **6,815.00** |
+| T07 | V2 | 7,600 | 1,187.50 | — | **6,412.50** |
+| T08 | V3 | 30,500 | 6,460 | food 400 + on-road repair 350 = 750 | **23,290.00** |
+| T09 | V5 | 11,000 | 1,710 | toll 940 | **8,350.00** |
+| T10 | V1 | 4,200 | 665.50 | parking 120 | **3,414.50** |
+| T11 | V2 | 4,000 | 617.50 | — | **3,382.50** |
+| T12 | V3 | 27,000 | 5,557.50 | toll 2,950.25 | **18,492.25** |
+| T13 | V5 | 10,500 | 1,615 | — | **8,885.00** |
+| T15 | V2 | 3,900 | 570 | — | **3,330.00** |
+| T16 | V3 | 26,250.75 | 5,415 | food 1,500 | **19,335.75** |
+| **15 trips** | | **2,14,250.75** | **40,423.00** | **11,840.25** | **1,61,987.50** |
+
+- By category: toll 450 + 450 + 680 + 3,200 + 2,950.25 + 940 = **₹8,670.25**; driver food 400 + 1,500 =
+  **₹1,900**; lodging **₹800**; on-road repair **₹350**; parking **₹120** → ₹11,840.25.
+- Cross-check against the fleet totals: trip fuel 40,423 + fuel outside trips (2,850 + 2,850 + 3,800 + 2,375 = 11,875)
+  = 52,298 ✓. Trip expenses 11,840.25 + permit 2,500 + insurance 18,000 = 32,340.25 ✓.
+- T14 and T17 were cancelled with no costs, so they are not listed. A cancelled trip that did run up
+  costs (say a toll before turning back) is listed with revenue 0 and a loss.
 
 ## What v1 showed for the same data
 
-Recorded on 2026-12-10 by running v1's summary and CSV queries on this dataset.
+Recorded on 2026-12-10 by running v1's summary and CSV queries on this dataset, before Stage 2.7
+added V3's three extra trip costs (₹1,550). V3's correct total cost is now ₹57,482.75.
 
 | Vehicle | Correct revenue | v1 screen revenue | v1 screen ROI | v1 CSV total cost | Correct total cost |
 |---------|----------------:|------------------:|--------------:|------------------:|-------------------:|

@@ -84,8 +84,8 @@ async function loadReference(pool, { password = data.DEFAULT_PASSWORD, hashRound
     }
 
     for (const e of data.expenses) {
-      await conn.execute('INSERT INTO expenses (vehicle_id, type, amount, expense_date) VALUES (?, ?, ?, ?)',
-        [ids.vehicles[e.vehicle], e.type, e.amount, e.expense_date]);
+      await conn.execute('INSERT INTO expenses (vehicle_id, trip_id, type, amount, expense_date) VALUES (?, ?, ?, ?, ?)',
+        [ids.vehicles[e.vehicle], e.trip ? ids.trips[e.trip] : null, e.type, e.amount, e.expense_date]);
     }
 
     const hash = await bcrypt.hash(password, hashRounds);

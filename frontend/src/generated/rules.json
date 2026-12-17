@@ -1,0 +1,82 @@
+{
+  "vehicle": {
+    "statuses": [
+      "Available",
+      "On Trip",
+      "In Shop",
+      "Retired"
+    ],
+    "actions": [
+      {
+        "from": "Available",
+        "event": "retire",
+        "label": "Retire",
+        "send": "Retired"
+      },
+      {
+        "from": "In Shop",
+        "event": "retire",
+        "label": "Retire",
+        "send": "Retired"
+      },
+      {
+        "from": "Retired",
+        "event": "reinstate",
+        "label": "Reinstate",
+        "send": "Available"
+      }
+    ]
+  },
+  "driver": {
+    "statuses": [
+      "Available",
+      "On Trip",
+      "Off Duty",
+      "Suspended"
+    ],
+    "actions": [
+      {
+        "from": "Available",
+        "event": "off_duty",
+        "label": "Mark Off Duty",
+        "send": "Off Duty"
+      },
+      {
+        "from": "Off Duty",
+        "event": "on_duty",
+        "label": "Mark Available",
+        "send": "Available"
+      },
+      {
+        "from": "Available",
+        "event": "suspend",
+        "label": "Suspend",
+        "send": "Suspended"
+      },
+      {
+        "from": "Off Duty",
+        "event": "suspend",
+        "label": "Suspend",
+        "send": "Suspended"
+      },
+      {
+        "from": "Suspended",
+        "event": "reinstate",
+        "label": "Reinstate",
+        "send": "Available"
+      }
+    ]
+  },
+  "expenseTypes": [
+    "Toll",
+    "Driver food",
+    "Lodging / freshen-up",
+    "On-road repair",
+    "Parking",
+    "Loading / unloading",
+    "Permit",
+    "Insurance",
+    "Fine",
+    "Other"
+  ]
+}

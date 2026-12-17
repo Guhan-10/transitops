@@ -1,3 +1,4 @@
+const { StatusError } = require('./status-rules');
 const express = require('express');
 const cors = require('cors');
 const pool = require('./db');
@@ -38,6 +39,7 @@ const FOREIGN_KEYS = {
   fk_fuel_vehicle:    'Vehicle',
   fk_fuel_trip:       'Trip',
   fk_expense_vehicle: 'Vehicle',
+  fk_expense_trip:    'Trip',
 };
 
 app.use((err, req, res, next) => {
@@ -45,6 +47,12 @@ app.use((err, req, res, next) => {
   const constraint = Object.keys(FOREIGN_KEYS).find(name => err.message.includes(`\`${name}\``));
   const label = FOREIGN_KEYS[constraint] || 'A selected record';
   res.status(400).json({ error: `${label}: the selected record doesn't exist. Refresh the page and choose again.` });
+});
+
+// Stage 2.4: a blocked status change or other business-rule refusal → its own message.
+app.use((err, req, res, next) => {
+  if (!(err instanceof StatusError)) return next(err);
+  res.status(err.status).json({ error: err.message });
 });
 
 app.use((err, req, res, _next) => {

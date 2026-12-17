@@ -125,6 +125,7 @@ export function StatusBadge({ status }) {
     Closed:     'bg-green-100  text-green-800',
     Suspended:  'bg-red-100    text-red-800',
     'Off Duty': 'bg-gray-100   text-gray-600',
+    Archived:   'bg-gray-100   text-gray-500 ring-1 ring-gray-300',
   };
   return (
     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${map[status] || 'bg-gray-100 text-gray-700'}`}>

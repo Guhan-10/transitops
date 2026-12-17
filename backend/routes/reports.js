@@ -2,7 +2,7 @@ const router = require('express').Router();
 const pool   = require('../db');
 const auth   = require('../middleware/auth');
 const { permit } = require('../permissions');
-const { vehicleSummary, summaryCsv } = require('../services/reports');
+const { vehicleSummary, summaryCsv, tripSummary, tripCsv } = require('../services/reports');
 
 router.use(auth);
 
@@ -16,6 +16,7 @@ router.get('/dashboard', permit('GET /api/reports/dashboard'), async (req, res, 
         SUM(status = 'In Shop')   AS in_maintenance_vehicles,
         SUM(status = 'Retired')   AS retired_vehicles
       FROM vehicles
+      WHERE archived_at IS NULL
     `);
     const [[tripStats]] = await pool.execute(`
       SELECT
@@ -53,12 +54,22 @@ router.get('/summary', permit('GET /api/reports/summary'), async (req, res, next
   } catch (err) { next(err); }
 });
 
-// Same numbers as /summary, as a spreadsheet-ready CSV (UTF-8 with BOM so Excel shows ₹).
+// Per-trip revenue, fuel, trip expenses and profit (Stage 2.7): { trips: [...], totals }.
+router.get('/trips', permit('GET /api/reports/trips'), async (req, res, next) => {
+  try {
+    res.json(await tripSummary(pool));
+  } catch (err) { next(err); }
+});
+
+// Same numbers as /summary (or /trips with ?view=trips), as a spreadsheet-ready CSV
+// (UTF-8 with BOM so Excel shows ₹).
 router.get('/csv', permit('GET /api/reports/csv'), async (req, res, next) => {
   try {
-    const csv = summaryCsv(await vehicleSummary(pool));
+    const trips = req.query.view === 'trips';
+    const csv = trips ? tripCsv(await tripSummary(pool)) : summaryCsv(await vehicleSummary(pool));
+    const name = trips ? 'transitops_trips.csv' : 'transitops_report.csv';
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="transitops_report.csv"');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
     res.send('\uFEFF' + csv);
   } catch (err) { next(err); }
 });

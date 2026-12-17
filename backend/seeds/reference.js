@@ -12,6 +12,8 @@
  *     and a trip still on the road
  *   - T14, T17 cancelled and T18, T19 drafts carry revenue that must not count
  *   - T01, T02 were completed under v1, with no start odometer → no actual distance
+ *   - Trip costs (tolls, food, lodging, a puncture) are linked to their trips; a permit
+ *     and an insurance bill stay vehicle-level (Stage 2.7 trip profit)
  *
  * Money is in ₹, distances in km, fuel in litres.
  */
@@ -73,17 +75,21 @@ const maintenance = [
   { vehicle: 'V4', description: 'Engine check — warning light', cost: 3500, status: 'Open', date: '2026-11-23' },
 ];
 
+// `trip` links a cost to the trip it was spent on (Stage 2.7); the rest are vehicle-level.
 const expenses = [
-  { vehicle: 'V1', type: 'Toll',             amount: 450,     expense_date: '2026-11-02' },
-  { vehicle: 'V1', type: 'Toll',             amount: 450,     expense_date: '2026-11-06' }, // same amount again
-  { vehicle: 'V1', type: 'Parking',          amount: 120,     expense_date: '2026-11-11' },
-  { vehicle: 'V2', type: 'Permit',           amount: 2500,    expense_date: '2026-11-01' },
-  { vehicle: 'V2', type: 'Toll',             amount: 680,     expense_date: '2026-11-03' },
-  { vehicle: 'V3', type: 'Toll',             amount: 3200,    expense_date: '2026-11-04' },
-  { vehicle: 'V3', type: 'Toll',             amount: 2950.25, expense_date: '2026-11-13' },
-  { vehicle: 'V3', type: 'Driver allowance', amount: 1500,    expense_date: '2026-11-17' },
-  { vehicle: 'V4', type: 'Insurance',        amount: 18000,   expense_date: '2026-11-01' },
-  { vehicle: 'V5', type: 'Toll',             amount: 940,     expense_date: '2026-11-10' },
+  { vehicle: 'V1', trip: 'T03', type: 'Toll',                 amount: 450,     expense_date: '2026-11-02' },
+  { vehicle: 'V1', trip: 'T06', type: 'Toll',                 amount: 450,     expense_date: '2026-11-06' }, // same amount again
+  { vehicle: 'V1', trip: 'T10', type: 'Parking',              amount: 120,     expense_date: '2026-11-11' },
+  { vehicle: 'V2',              type: 'Permit',               amount: 2500,    expense_date: '2026-11-01' },
+  { vehicle: 'V2', trip: 'T04', type: 'Toll',                 amount: 680,     expense_date: '2026-11-03' },
+  { vehicle: 'V3', trip: 'T05', type: 'Toll',                 amount: 3200,    expense_date: '2026-11-04' },
+  { vehicle: 'V3', trip: 'T05', type: 'Lodging / freshen-up', amount: 800,     expense_date: '2026-11-04' }, // overnight stop
+  { vehicle: 'V3', trip: 'T08', type: 'Driver food',          amount: 400,     expense_date: '2026-11-08' },
+  { vehicle: 'V3', trip: 'T08', type: 'On-road repair',       amount: 350,     expense_date: '2026-11-09' }, // puncture
+  { vehicle: 'V3', trip: 'T12', type: 'Toll',                 amount: 2950.25, expense_date: '2026-11-13' },
+  { vehicle: 'V3', trip: 'T16', type: 'Driver food',          amount: 1500,    expense_date: '2026-11-17' },
+  { vehicle: 'V4',              type: 'Insurance',            amount: 18000,   expense_date: '2026-11-01' },
+  { vehicle: 'V5', trip: 'T09', type: 'Toll',                 amount: 940,     expense_date: '2026-11-10' },
 ];
 
 // One login per role so every screen can be checked. Made-up accounts for a local

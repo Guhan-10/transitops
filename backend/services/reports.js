@@ -14,6 +14,7 @@
 const SUMMARY_SQL = `
   SELECT
     v.id, v.name, v.registration_number, v.type, v.status, v.odometer, v.acquisition_cost,
+    v.archived_at IS NOT NULL       AS archived,
     COALESCE(f.cost, 0)             AS fuel_cost,
     COALESCE(f.liters, 0)           AS fuel_liters,
     COALESCE(m.cost, 0)             AS maintenance_cost,
@@ -91,6 +92,7 @@ async function vehicleSummary(db) {
       registration_number:    r.registration_number,
       type:                   r.type,
       status:                 r.status,
+      archived:               Boolean(r.archived),
       odometer:               Number(r.odometer),
       acquisition_cost:       rupees(acq),
       completed_trips:        Number(r.completed_trips),
@@ -148,7 +150,7 @@ const CSV_COLUMNS = [
   ['Name',                           v => v.name],
   ['Registration',                   v => v.registration_number],
   ['Type',                           v => v.type],
-  ['Status',                         v => v.status],
+  ['Status',                         v => (v.archived ? `${v.status} (archived)` : v.status)],
   ['Odometer (km)',                  v => v.odometer],
   ['Acquisition Cost (₹)',           v => money(v.acquisition_cost)],
   ['Completed Trips',                v => v.completed_trips],
@@ -183,4 +185,114 @@ function summaryCsv({ vehicles, totals }) {
   return lines.join('\r\n') + '\r\n';
 }
 
-module.exports = { vehicleSummary, summaryCsv, csvField, SUMMARY_SQL };
+// ── Per-trip profit (Stage 2.7) ──────────────────────────────────────────────
+// A trip's cost = fuel logged against it + expenses logged against it.
+// Completed trips are listed; a cancelled trip only when it ran up costs.
+
+const TRIP_SQL = `
+  SELECT t.id, t.source, t.destination, t.status, t.revenue, t.actual_distance, t.fuel_consumed,
+         t.completed_at, t.vehicle_id, v.name AS vehicle_name, v.registration_number, d.name AS driver_name,
+         COALESCE(f.cost, 0)   AS fuel_cost,
+         COALESCE(f.liters, 0) AS fuel_liters,
+         COALESCE(e.amount, 0) AS trip_expenses
+  FROM trips t
+  JOIN vehicles v ON v.id = t.vehicle_id
+  JOIN drivers  d ON d.id = t.driver_id
+  LEFT JOIN (
+    SELECT trip_id, SUM(cost) AS cost, SUM(liters) AS liters
+    FROM fuel_logs WHERE trip_id IS NOT NULL GROUP BY trip_id
+  ) f ON f.trip_id = t.id
+  LEFT JOIN (
+    SELECT trip_id, SUM(amount) AS amount
+    FROM expenses WHERE trip_id IS NOT NULL GROUP BY trip_id
+  ) e ON e.trip_id = t.id
+  WHERE t.status = 'Completed'
+     OR (t.status = 'Cancelled' AND (COALESCE(f.cost, 0) > 0 OR COALESCE(e.amount, 0) > 0))
+  ORDER BY t.id
+`;
+
+async function tripSummary(db) {
+  const [rows] = await db.query(TRIP_SQL);
+  const [lines] = await db.query(
+    'SELECT trip_id, type, SUM(amount) AS amount FROM expenses WHERE trip_id IS NOT NULL GROUP BY trip_id, type');
+
+  const included = new Set(rows.map(r => r.id));
+  const byCategory = {};
+  for (const l of lines) {
+    if (!included.has(l.trip_id)) continue;
+    byCategory[l.type] = (byCategory[l.type] || 0) + paise(l.amount);
+  }
+
+  const sum = { revenue: 0, fuel: 0, exp: 0 };
+  const trips = rows.map(r => {
+    const revenue = r.status === 'Completed' ? paise(r.revenue) : 0;   // cancelled trips earn nothing
+    const fuel    = paise(r.fuel_cost);
+    const exp     = paise(r.trip_expenses);
+    sum.revenue += revenue; sum.fuel += fuel; sum.exp += exp;
+    const km = r.actual_distance == null ? null : Number(r.actual_distance);
+    const used = r.fuel_consumed == null ? 0 : Number(r.fuel_consumed);
+    return {
+      id:                  r.id,
+      source:              r.source,
+      destination:         r.destination,
+      status:              r.status,
+      vehicle_id:          r.vehicle_id,
+      vehicle_name:        r.vehicle_name,
+      registration_number: r.registration_number,
+      driver_name:         r.driver_name,
+      completed_at:        r.completed_at,
+      revenue:             rupees(revenue),
+      fuel_cost:           rupees(fuel),
+      trip_expenses:       rupees(exp),
+      total_cost:          rupees(fuel + exp),
+      profit:              rupees(revenue - fuel - exp),
+      distance_driven:     km,
+      fuel_liters:         round2(Number(r.fuel_liters)),
+      fuel_efficiency:     km != null ? efficiency(km, used) : null,
+    };
+  });
+
+  return {
+    trips,
+    totals: {
+      trips:         trips.length,
+      revenue:       rupees(sum.revenue),
+      fuel_cost:     rupees(sum.fuel),
+      trip_expenses: rupees(sum.exp),
+      total_cost:    rupees(sum.fuel + sum.exp),
+      profit:        rupees(sum.revenue - sum.fuel - sum.exp),
+      expenses_by_category: Object.fromEntries(
+        Object.entries(byCategory).sort(([a], [b]) => a.localeCompare(b)).map(([k, p]) => [k, rupees(p)])),
+    },
+  };
+}
+
+const TRIP_CSV_COLUMNS = [
+  ['Trip ID',                v => v.id],
+  ['From',                   v => v.source],
+  ['To',                     v => v.destination],
+  ['Status',                 v => v.status],
+  ['Vehicle',                v => v.vehicle_name],
+  ['Registration',           v => v.registration_number],
+  ['Driver',                 v => v.driver_name],
+  ['Revenue (₹)',            v => money(v.revenue)],
+  ['Fuel Cost (₹)',          v => money(v.fuel_cost)],
+  ['Trip Expenses (₹)',      v => money(v.trip_expenses)],
+  ['Total Cost (₹)',         v => money(v.total_cost)],
+  ['Profit (₹)',             v => money(v.profit)],
+  ['Distance Driven (km)',   v => blank(v.distance_driven)],
+  ['Fuel Efficiency (km/L)', v => (v.fuel_efficiency == null ? '' : v.fuel_efficiency.toFixed(2))],
+];
+const TRIP_TEXT = new Set(['From', 'To', 'Status', 'Vehicle', 'Registration', 'Driver']);
+
+function tripCsv({ trips, totals }) {
+  const cell  = (h, value) => csvField(value, { text: TRIP_TEXT.has(h) });
+  const lines = [TRIP_CSV_COLUMNS.map(([h]) => csvField(h)).join(',')];
+  for (const t of trips) lines.push(TRIP_CSV_COLUMNS.map(([h, get]) => cell(h, get(t))).join(','));
+  const total = { id: null, source: 'All trips', destination: null, status: null, vehicle_name: null,
+    registration_number: null, driver_name: null, distance_driven: null, fuel_efficiency: null, ...totals };
+  lines.push(TRIP_CSV_COLUMNS.map(([h, get]) => cell(h, blank(get(total)))).join(','));
+  return lines.join('\r\n') + '\r\n';
+}
+
+module.exports = { vehicleSummary, summaryCsv, tripSummary, tripCsv, csvField, SUMMARY_SQL };

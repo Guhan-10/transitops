@@ -10,7 +10,9 @@
     "create-user": "node scripts/create-user.js",
     "permissions:doc": "node scripts/permissions-doc.js",
     "migrate": "node scripts/migrate.js",
-    "seed:reference": "node scripts/seed-reference.js"
+    "seed:reference": "node scripts/seed-reference.js",
+    "rules:doc": "node scripts/rules-doc.js",
+    "check:status": "node scripts/check-status.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

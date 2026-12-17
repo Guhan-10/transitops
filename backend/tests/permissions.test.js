@@ -8,8 +8,7 @@ const { ROLES, PERMISSIONS } = require('../permissions');
 const { currentDoc, withMatrix, renderJson, currentJson } = require('../scripts/permissions-doc');
 const {
   pool, resetDb, createUser, insertVehicle, insertDriver,
-  insertTrip, insertFuelLog, insertExpense, insertMaintenance, routesInCode,
-} = require('./helpers');
+  insertTrip, insertFuelLog, insertExpense, insertMaintenance, routesInCode, archive } = require('./helpers');
 
 afterAll(() => pool.end());
 
@@ -22,12 +21,22 @@ const CASES = {
   'POST /api/vehicles':              async () => ({ path: '/api/vehicles', body: { registration_number: 'MH01ZZ9999', name: 'New van', type: 'Van' } }),
   'PUT /api/vehicles/:id':           async () => ({ path: `/api/vehicles/${(await insertVehicle()).id}`, body: { name: 'Renamed' } }),
   'DELETE /api/vehicles/:id':        async () => ({ path: `/api/vehicles/${(await insertVehicle()).id}` }),
+  'POST /api/vehicles/:id/status':   async () => ({ path: `/api/vehicles/${(await insertVehicle()).id}/status`, body: { status: 'Retired' } }),
+  'POST /api/vehicles/:id/restore':  async () => {
+    const v = await insertVehicle(); await archive('vehicles', v.id);
+    return { path: `/api/vehicles/${v.id}/restore` };
+  },
 
   'GET /api/drivers':                async () => ({ path: '/api/drivers' }),
   'GET /api/drivers/:id':            async () => ({ path: `/api/drivers/${(await insertDriver()).id}` }),
   'POST /api/drivers':               async () => ({ path: '/api/drivers', body: { name: 'New driver', license_number: 'KA0120260000001', license_category: 'LMV', license_expiry: '2030-01-01' } }),
   'PUT /api/drivers/:id':            async () => ({ path: `/api/drivers/${(await insertDriver()).id}`, body: { contact_number: '9000000000' } }),
   'DELETE /api/drivers/:id':         async () => ({ path: `/api/drivers/${(await insertDriver()).id}` }),
+  'POST /api/drivers/:id/status':    async () => ({ path: `/api/drivers/${(await insertDriver()).id}/status`, body: { status: 'Off Duty' } }),
+  'POST /api/drivers/:id/restore':   async () => {
+    const d = await insertDriver(); await archive('drivers', d.id);
+    return { path: `/api/drivers/${d.id}/restore` };
+  },
 
   'GET /api/trips':                  async () => ({ path: '/api/trips' }),
   'GET /api/trips/:id':              async () => ({ path: `/api/trips/${(await insertTrip()).id}` }),
@@ -35,6 +44,8 @@ const CASES = {
     const vehicle = await insertVehicle(); const driver = await insertDriver();
     return { path: '/api/trips', body: { source: 'Pune', destination: 'Mumbai', vehicle_id: vehicle.id, driver_id: driver.id, cargo_weight: 100 } };
   },
+  'PUT /api/trips/:id':              async () => ({ path: `/api/trips/${(await insertTrip()).id}`, body: { revenue: 15000 } }),
+  'DELETE /api/trips/:id':           async () => ({ path: `/api/trips/${(await insertTrip()).id}` }),
   'POST /api/trips/:id/dispatch':    async () => ({ path: `/api/trips/${(await insertTrip({ status: 'Draft' })).id}/dispatch` }),
   'POST /api/trips/:id/complete':    async () => ({ path: `/api/trips/${(await insertTrip({ status: 'Dispatched' })).id}/complete`, body: { final_odometer: 5200, fuel_consumed: 15 } }),
   'POST /api/trips/:id/cancel':      async () => ({ path: `/api/trips/${(await insertTrip({ status: 'Dispatched' })).id}/cancel` }),
@@ -54,6 +65,7 @@ const CASES = {
   'GET /api/reports/dashboard':      async () => ({ path: '/api/reports/dashboard' }),
   'GET /api/reports/summary':        async () => ({ path: '/api/reports/summary' }),
   'GET /api/reports/csv':            async () => ({ path: '/api/reports/csv' }),
+  'GET /api/reports/trips':          async () => ({ path: '/api/reports/trips' }),
 };
 
 describe('matrix matches the code (1.1 verification)', () => {

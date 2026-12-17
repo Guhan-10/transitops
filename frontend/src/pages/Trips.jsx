@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import client from '../api/client';
 import { StatusBadge } from './Dashboard';
-import { Modal } from './Vehicles';
+import { Modal, Notice } from './Vehicles';
 import { useCan } from '../context/AuthContext';
 
 const EMPTY_TRIP = { source: '', destination: '', vehicle_id: '', driver_id: '', cargo_weight: '', planned_distance: '', revenue: '' };
@@ -11,7 +11,9 @@ export default function Trips() {
   const [trips,     setTrips]     = useState([]);
   const [vehicles,  setVehicles]  = useState([]);
   const [drivers,   setDrivers]   = useState([]);
-  const [modal,     setModal]     = useState(null); // 'create' | 'complete'
+  const [modal,     setModal]     = useState(null); // 'create' | 'edit' | 'complete'
+  const [editTrip,  setEditTrip]  = useState(null);
+  const [notice,    setNotice]    = useState(null);
   const [form,      setForm]      = useState(EMPTY_TRIP);
   const [completeForm, setCompleteForm] = useState(EMPTY_COMPLETE);
   const [activeTrip, setActiveTrip] = useState(null);
@@ -23,18 +25,28 @@ export default function Trips() {
   const canDispatch = canDo('POST /api/trips/:id/dispatch');
   const canComplete = canDo('POST /api/trips/:id/complete');
   const canCancel   = canDo('POST /api/trips/:id/cancel');
-  const showActions = canDispatch || canComplete || canCancel;
+  const canEdit     = canDo('PUT /api/trips/:id');
+  const canDelete   = canDo('DELETE /api/trips/:id');
+  const showActions = canDispatch || canComplete || canCancel || canEdit || canDelete;
 
   function loadTrips() { client.get('/trips').then(r => setTrips(r.data)).catch(() => {}); }
 
+  function loadChoices() {
+    // Only Available (and not archived) vehicles and drivers can go on a trip
+    client.get('/vehicles', { params: { status: 'Available' } }).then(r => setVehicles(r.data)).catch(() => {});
+    client.get('/drivers', { params: { status: 'Available' } }).then(r => setDrivers(r.data)).catch(() => {});
+  }
+
   useEffect(() => {
     loadTrips();
-    if (!canCreate) return; // the dropdown lists are only for the create form
-    // Load only Available vehicles for dropdown
-    client.get('/vehicles', { params: { status: 'Available' } }).then(r => setVehicles(r.data)).catch(() => {});
-    // Load only Available drivers with valid license
-    client.get('/drivers', { params: { status: 'Available' } }).then(r => setDrivers(r.data)).catch(() => {});
-  }, [canCreate]);
+    if (canCreate || canEdit) loadChoices(); // the dropdown lists are only for the trip form
+  }, [canCreate, canEdit]);
+
+  // The draft's own vehicle/driver stay choosable when editing, even if busy elsewhere right now.
+  const vehicleChoices = editTrip && !vehicles.some(v => v.id === editTrip.vehicle_id)
+    ? [{ id: editTrip.vehicle_id, name: editTrip.vehicle_name, registration_number: editTrip.registration_number,
+         max_load_capacity: editTrip.max_load_capacity, current: true }, ...vehicles]
+    : vehicles;
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -44,7 +56,7 @@ export default function Trips() {
       if (name === 'cargo_weight' || name === 'vehicle_id') {
         const vid = name === 'vehicle_id' ? value : f.vehicle_id;
         const cw  = parseFloat(name === 'cargo_weight' ? value : f.cargo_weight) || 0;
-        const veh = vehicles.find(v => String(v.id) === String(vid));
+        const veh = vehicleChoices.find(v => String(v.id) === String(vid));
         if (veh && cw > parseFloat(veh.max_load_capacity)) {
           setCapacityWarn(`⚠ Cargo (${cw} kg) exceeds vehicle capacity (${veh.max_load_capacity} kg)`);
         } else {
@@ -56,33 +68,75 @@ export default function Trips() {
     setError('');
   }
 
-  async function handleCreateTrip(e) {
+  function openCreate() {
+    setForm(EMPTY_TRIP); setEditTrip(null); setCapacityWarn(''); setError(''); setModal('create');
+  }
+
+  function openEdit(t) {
+    setForm(Object.fromEntries(Object.keys(EMPTY_TRIP).map(k => [k, t[k] ?? ''])));
+    setEditTrip(t); setCapacityWarn(''); setError(''); setModal('edit');
+  }
+
+  // Warnings (double bookings, busy vehicle) don't block a draft; show them after saving.
+  function savedNotice(trip, verb) {
+    const text = `Trip #${trip.id} ${verb}.` + (trip.warnings?.length ? ` Note: ${trip.warnings.join(' ')}` : '');
+    setNotice({ kind: trip.warnings?.length ? 'warn' : 'ok', text });
+  }
+
+  async function handleSaveTrip(e) {
     e.preventDefault();
     if (capacityWarn) return;
     setLoading(true); setError('');
     try {
-      await client.post('/trips', form);
+      const res = modal === 'edit'
+        ? await client.put(`/trips/${editTrip.id}`, form)
+        : await client.post('/trips', form);
+      savedNotice(res.data, modal === 'edit' ? 'updated' : 'created as a draft');
       loadTrips();
       setModal(null);
       setForm(EMPTY_TRIP);
     } catch (err) {
-      setError(err.response?.data?.error || 'Error creating trip');
+      setError(err.response?.data?.error || 'Error saving trip');
     } finally { setLoading(false); }
   }
 
-  async function handleAction(tripId, action) {
+  const CONFIRM = {
+    dispatch: t => `Dispatch trip #${t.id}? ${t.vehicle_name} and ${t.driver_name} go On Trip.`,
+    cancel:   t => t.status === 'Draft'
+      ? `Cancel draft trip #${t.id}? It stays in the list as Cancelled.`
+      : `Cancel trip #${t.id}? ${t.vehicle_name} and ${t.driver_name} become Available again.`,
+  };
+  const DONE = { dispatch: 'dispatched', cancel: 'cancelled' };
+
+  async function handleAction(trip, action) {
     if (action === 'complete') {
-      setActiveTrip(tripId);
+      setActiveTrip(trip.id);
       setCompleteForm(EMPTY_COMPLETE);
+      setError('');
       setModal('complete');
       return;
     }
-    if (!window.confirm(`${action} this trip?`)) return;
+    if (!window.confirm(CONFIRM[action](trip))) return;
+    setNotice(null);
     try {
-      await client.post(`/trips/${tripId}/${action}`);
+      await client.post(`/trips/${trip.id}/${action}`);
+      setNotice({ kind: 'ok', text: `Trip #${trip.id} ${DONE[action]}.` });
+      loadTrips();
+      if (canCreate || canEdit) loadChoices();
+    } catch (err) {
+      setNotice({ kind: 'error', text: err.response?.data?.error || `Could not ${action} trip #${trip.id}.` });
+    }
+  }
+
+  async function handleDelete(trip) {
+    if (!window.confirm(`Delete draft trip #${trip.id}? This can't be undone.`)) return;
+    setNotice(null);
+    try {
+      const res = await client.delete(`/trips/${trip.id}`);
+      setNotice({ kind: 'ok', text: res.data.message });
       loadTrips();
     } catch (err) {
-      alert(err.response?.data?.error || `Error: ${action}`);
+      setNotice({ kind: 'error', text: err.response?.data?.error || 'Could not delete the trip.' });
     }
   }
 
@@ -91,7 +145,9 @@ export default function Trips() {
     setLoading(true); setError('');
     try {
       await client.post(`/trips/${activeTrip}/complete`, completeForm);
+      setNotice({ kind: 'ok', text: `Trip #${activeTrip} completed.` });
       loadTrips();
+      if (canCreate || canEdit) loadChoices();
       setModal(null);
     } catch (err) {
       setError(err.response?.data?.error || 'Error completing trip');
@@ -101,18 +157,23 @@ export default function Trips() {
   const startOdometer = trips.find(t => t.id === activeTrip)?.start_odometer ?? null;
   const today = new Date().toISOString().slice(0, 10);
   const validDrivers = drivers.filter(d => new Date(d.license_expiry) >= new Date() && d.status === 'Available');
+  const driverChoices = editTrip && !validDrivers.some(d => d.id === editTrip.driver_id)
+    ? [{ id: editTrip.driver_id, name: editTrip.driver_name, current: true }, ...validDrivers]
+    : validDrivers;
 
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-xl font-bold text-gray-900">Trip Management</h1>
         {canCreate && (
-          <button id="btn-create-trip" onClick={() => { setForm(EMPTY_TRIP); setCapacityWarn(''); setError(''); setModal('create'); }}
+          <button id="btn-create-trip" onClick={openCreate}
             className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg">
             + Create Trip
           </button>
         )}
       </div>
+
+      <Notice notice={notice} onClose={() => setNotice(null)} />
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
         <table className="min-w-full text-sm">
@@ -134,9 +195,20 @@ export default function Trips() {
                   <span className="font-medium">{t.source}</span>
                   <span className="text-gray-400 mx-1">→</span>
                   <span>{t.destination}</span>
+                  {t.warnings?.length > 0 && (
+                    <ul id={`trip-warnings-${t.id}`} className="mt-1 space-y-0.5">
+                      {t.warnings.map(w => <li key={w} className="text-xs text-amber-700">⚠ {w}</li>)}
+                    </ul>
+                  )}
                 </td>
-                <td className="px-4 py-3">{t.vehicle_name} <span className="text-gray-400 text-xs">({t.registration_number})</span></td>
-                <td className="px-4 py-3">{t.driver_name}</td>
+                <td className="px-4 py-3">
+                  {t.vehicle_name} <span className="text-gray-400 text-xs">({t.registration_number})</span>
+                  {t.vehicle_archived && <span className="text-gray-400 text-xs italic"> (archived)</span>}
+                </td>
+                <td className="px-4 py-3">
+                  {t.driver_name}
+                  {t.driver_archived && <span className="text-gray-400 text-xs italic"> (archived)</span>}
+                </td>
                 <td className="px-4 py-3 text-right">{Number(t.cargo_weight).toLocaleString()}</td>
                 <td className="px-4 py-3 text-right">{Number(t.planned_distance).toLocaleString('en-IN')}</td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -149,17 +221,31 @@ export default function Trips() {
                 <td className="px-4 py-3 text-right">₹{Number(t.revenue).toLocaleString()}</td>
                 <td className="px-4 py-3"><StatusBadge status={t.status} /></td>
                 {showActions && <td className="px-4 py-3 whitespace-nowrap space-x-2">
-                  {t.status === 'Draft' && canDispatch && (
-                    <button id={`btn-dispatch-${t.id}`} onClick={() => handleAction(t.id, 'dispatch')}
-                      className="text-xs bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700">Dispatch</button>
-                  )}
+                  {t.status === 'Draft' && (<>
+                    {canDispatch && (
+                      <button id={`btn-dispatch-${t.id}`} onClick={() => handleAction(t, 'dispatch')}
+                        className="text-xs bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700">Dispatch</button>
+                    )}
+                    {canEdit && (
+                      <button id={`btn-edit-trip-${t.id}`} onClick={() => openEdit(t)}
+                        className="text-xs text-blue-600 hover:underline">Edit</button>
+                    )}
+                    {canCancel && (
+                      <button id={`btn-cancel-${t.id}`} onClick={() => handleAction(t, 'cancel')}
+                        className="text-xs text-amber-700 hover:underline">Cancel</button>
+                    )}
+                    {canDelete && (
+                      <button id={`btn-delete-trip-${t.id}`} onClick={() => handleDelete(t)}
+                        className="text-xs text-red-500 hover:underline">Delete</button>
+                    )}
+                  </>)}
                   {t.status === 'Dispatched' && (<>
                     {canComplete && (
-                      <button id={`btn-complete-${t.id}`} onClick={() => handleAction(t.id, 'complete')}
+                      <button id={`btn-complete-${t.id}`} onClick={() => handleAction(t, 'complete')}
                         className="text-xs bg-green-600 text-white px-2 py-1 rounded hover:bg-green-700">Complete</button>
                     )}
                     {canCancel && (
-                      <button id={`btn-cancel-${t.id}`} onClick={() => handleAction(t.id, 'cancel')}
+                      <button id={`btn-cancel-${t.id}`} onClick={() => handleAction(t, 'cancel')}
                         className="text-xs bg-red-500 text-white px-2 py-1 rounded hover:bg-red-600">Cancel</button>
                     )}
                   </>)}
@@ -170,10 +256,10 @@ export default function Trips() {
         </table>
       </div>
 
-      {/* Create Trip Modal */}
-      {modal === 'create' && (
-        <Modal title="Create Trip" onClose={() => setModal(null)}>
-          <form onSubmit={handleCreateTrip} className="space-y-3">
+      {/* Create / Edit Trip Modal */}
+      {(modal === 'create' || modal === 'edit') && (
+        <Modal title={modal === 'edit' ? `Edit Draft Trip #${editTrip.id}` : 'Create Trip'} onClose={() => setModal(null)}>
+          <form onSubmit={handleSaveTrip} className="space-y-3">
             {[
               { name: 'source',           label: 'Source',           required: true },
               { name: 'destination',      label: 'Destination',      required: true },
@@ -192,8 +278,10 @@ export default function Trips() {
               <select id="trip-vehicle-id" name="vehicle_id" required value={form.vehicle_id} onChange={handleChange}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <option value="">Select vehicle…</option>
-                {vehicles.map(v => (
-                  <option key={v.id} value={v.id}>{v.name} ({v.registration_number}) — cap {v.max_load_capacity} kg</option>
+                {vehicleChoices.map(v => (
+                  <option key={v.id} value={v.id}>
+                    {v.name} ({v.registration_number}){v.max_load_capacity != null ? ` — cap ${v.max_load_capacity} kg` : ''}{v.current ? ' — current, not available now' : ''}
+                  </option>
                 ))}
               </select>
             </div>
@@ -209,8 +297,10 @@ export default function Trips() {
               <select id="trip-driver-id" name="driver_id" required value={form.driver_id} onChange={handleChange}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <option value="">Select driver…</option>
-                {validDrivers.map(d => (
-                  <option key={d.id} value={d.id}>{d.name} — expires {d.license_expiry?.slice(0,10)}</option>
+                {driverChoices.map(d => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}{d.current ? ' — current, not available now' : ` — expires ${d.license_expiry?.slice(0,10)}`}
+                  </option>
                 ))}
               </select>
             </div>
@@ -220,7 +310,7 @@ export default function Trips() {
                 className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
               <button id="btn-save-trip" type="submit" disabled={loading || !!capacityWarn}
                 className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-blue-400">
-                {loading ? 'Saving…' : 'Create Trip'}
+                {loading ? 'Saving…' : modal === 'edit' ? 'Save Changes' : 'Create Trip'}
               </button>
             </div>
           </form>

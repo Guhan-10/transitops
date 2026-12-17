@@ -91,10 +91,16 @@ const INVALID = {
   'POST /api/vehicles':              async () => ['/api/vehicles', {}],
   'PUT /api/vehicles/:id':           async () => [`/api/vehicles/${(await insertVehicle()).id}`, { odometer: -1 }],
   'DELETE /api/vehicles/:id':        async () => ['/api/vehicles/abc'],
+  'POST /api/vehicles/:id/status':   async () => [`/api/vehicles/${(await insertVehicle()).id}/status`, { status: 'Parked' }],
+  'POST /api/vehicles/:id/restore':  async () => ['/api/vehicles/abc/restore'],
   'POST /api/drivers':               async () => ['/api/drivers', {}],
   'PUT /api/drivers/:id':            async () => [`/api/drivers/${(await insertDriver()).id}`, { license_expiry: 'soon' }],
   'DELETE /api/drivers/:id':         async () => ['/api/drivers/0'],
+  'POST /api/drivers/:id/status':    async () => [`/api/drivers/${(await insertDriver()).id}/status`, {}],
+  'POST /api/drivers/:id/restore':   async () => ['/api/drivers/0/restore'],
   'POST /api/trips':                 async () => ['/api/trips', {}],
+  'PUT /api/trips/:id':              async () => [`/api/trips/${(await insertTrip()).id}`, { cargo_weight: -5 }],
+  'DELETE /api/trips/:id':           async () => ['/api/trips/x'],
   'POST /api/trips/:id/dispatch':    async () => ['/api/trips/-1/dispatch'],
   'POST /api/trips/:id/complete':    async () => [`/api/trips/${(await insertTrip({ status: 'Dispatched' })).id}/complete`, {}],
   'POST /api/trips/:id/cancel':      async () => ['/api/trips/1.5/cancel'],
@@ -110,7 +116,10 @@ describe('every write route rejects invalid input (Stage 1 gate)', () => {
   const writeKeys = Object.keys(PERMISSIONS).filter(k => /^(POST|PUT|DELETE) /.test(k) && k !== 'POST /api/auth/signup');
 
   // Routes that take no body: their only input is the :id, checked by router.param
-  const NO_BODY = ['POST /api/auth/signup', 'POST /api/trips/:id/dispatch', 'POST /api/trips/:id/cancel', 'POST /api/maintenance/:id/close'];
+  const NO_BODY = [
+    'POST /api/auth/signup', 'POST /api/trips/:id/dispatch', 'POST /api/trips/:id/cancel', 'POST /api/maintenance/:id/close',
+    'POST /api/vehicles/:id/restore', 'POST /api/drivers/:id/restore',
+  ];
 
   test('every POST/PUT route that takes a body runs validateBody', () => {
     for (const { key, handlers } of routesInCode()) {

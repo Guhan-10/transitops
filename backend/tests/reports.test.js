@@ -7,7 +7,8 @@ const app      = require('../app');
 const data     = require('../seeds/reference');
 const expected = require('../seeds/reference-expected');
 const { loadReference } = require('../scripts/seed-reference');
-const { csvField, summaryCsv } = require('../services/reports');
+const { csvField, summaryCsv, tripCsv } = require('../services/reports');
+const { findProblems } = require('../scripts/check-status');
 const { pool, resetDb, createUser, insertVehicle } = require('./helpers');
 
 const KEY_BY_REG = Object.fromEntries(data.vehicles.map(v => [v.registration_number, v.key]));
@@ -187,6 +188,59 @@ describe('GET /api/reports/csv shows the same numbers as the screen', () => {
   });
 });
 
+describe('GET /api/reports/trips matches the hand-worked trip profits (Stage 2.7)', () => {
+  let body, keyById;
+  beforeAll(async () => {
+    await resetDb();
+    const ids = await loadReference(pool, { hashRounds: 4 });
+    keyById = Object.fromEntries(Object.entries(ids.trips).map(([key, id]) => [id, key]));
+    await login();
+    const res = await request(app).get('/api/reports/trips').set(auth);
+    expect(res.status).toBe(200);
+    body = res.body;
+  });
+
+  test('lists exactly the completed trips (no cancelled trip ran up costs)', () => {
+    expect(body.trips.map(t => keyById[t.id])).toEqual(Object.keys(expected.trips));
+  });
+
+  test.each(Object.keys(expected.trips))('trip %s', key => {
+    const row  = body.trips.find(t => keyById[t.id] === key);
+    const want = expected.trips[key];
+    const got  = Object.fromEntries(Object.keys(want).map(k => [k, row[k]]));
+    expect(got).toEqual(want);
+  });
+
+  test('totals and the cost by category', () => {
+    expect(body.totals).toEqual(expected.tripTotals);
+  });
+
+  test('trip fuel + trip expenses + vehicle-level costs add up to the fleet total cost', () => {
+    const vehicleLevel = 2500 + 18000;                 // V2 permit, V4 insurance
+    const fuelOutsideTrips = 2850 * 2 + 3800 + 2375;   // V1 twin fills, V2, V4
+    const t = expected.tripTotals;
+    expect(t.fuel_cost + fuelOutsideTrips).toBe(expected.totals.fuel_cost);
+    expect(t.trip_expenses + vehicleLevel).toBe(expected.totals.other_expenses);
+  });
+
+  test('the trips CSV has the same profits and a total row', async () => {
+    const res = await request(app).get('/api/reports/csv?view=trips').set(auth);
+    expect(res.headers['content-disposition']).toContain('transitops_trips.csv');
+    const rows = parseCsv(res.text.replace(/^\uFEFF/, ''));
+    const col = name => rows[0].indexOf(name);
+    expect(rows).toHaveLength(1 + 15 + 1);
+    for (const r of rows.slice(1, -1)) {
+      expect(Number(r[col('Profit (₹)')])).toBe(expected.trips[keyById[r[0]]].profit);
+    }
+    expect(rows.at(-1)[col('From')]).toBe('All trips');
+    expect(Number(rows.at(-1)[col('Profit (₹)')])).toBe(expected.tripTotals.profit);
+  });
+
+  test('the reference dataset has no impossible statuses', async () => {
+    expect(await findProblems(pool)).toEqual([]);
+  });
+});
+
 describe('report edge cases', () => {
   beforeEach(async () => { await resetDb(); await login(); });
 
@@ -212,6 +266,12 @@ describe('report edge cases', () => {
     expect(csvField('Tata 407')).toBe('Tata 407');
     expect(csvField('a\nb')).toBe('"a\nb"');
     expect(csvField(null)).toBe('');
+  });
+
+  test('tripCsv has the same number of cells in every row', () => {
+    const csv = tripCsv({ trips: [], totals: { trips: 0, revenue: 0, fuel_cost: 0, trip_expenses: 0, total_cost: 0, profit: 0, expenses_by_category: {} } });
+    const rows = parseCsv(csv);
+    expect(rows[1]).toHaveLength(rows[0].length);
   });
 
   test('summaryCsv has the same number of cells in every row', () => {

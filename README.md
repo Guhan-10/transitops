@@ -155,6 +155,7 @@ transitops/
 │   ├── PERMISSIONS.md            # Endpoint × role matrix (generated table + reasoning)
 │   ├── STAGE-1-CHECKLIST.md      # Stage 1 gate: evidence for each item
 │   ├── STAGE-2-CHECKLIST.md      # Stage 2 progress and gate
+│   ├── STATUS-RULES.md           # Vehicle/driver state diagrams (generated: npm run rules:doc)
 │   ├── reference-dataset/        # Hand-worked report totals (README + spreadsheet)
 │   └── v1/                       # Frozen v1 record (endpoints, freeze checklist)
 ├── scripts/db/
@@ -165,17 +166,21 @@ transitops/
 │   ├── app.js                    # Express app (routes, health check, errors)
 │   ├── permissions.js            # Permission matrix: who may call each endpoint
 │   ├── schemas.js                # Field rules for every write route (validation)
+│   ├── status-rules.js           # Allowed vehicle/driver status changes (Stage 2.4)
 │   ├── server.js                 # Entry point: loads .env, starts listening
 │   ├── db.js                     # mysql2 connection pool
 │   ├── .env.test.example         # Test database template
 │   ├── migrations/               # Numbered SQL changes on top of schema.sql
 │   ├── seeds/                    # Reference dataset + its hand-worked expected totals
-│   ├── services/reports.js       # The one report calculation (summary screen and CSV)
+│   ├── services/reports.js       # The report calculations (vehicle summary, trip profit, CSVs)
+│   ├── services/records.js       # Shared look-ups: archive, history, open jobs, trip-cost checks
 │   ├── scripts/
 │   │   ├── create-user.js        # npm run create-user (first admin, other users)
 │   │   ├── migrate.js            # npm run migrate
 │   │   ├── seed-reference.js     # npm run seed:reference
-│   │   └── permissions-doc.js    # npm run permissions:doc → docs/PERMISSIONS.md
+│   │   ├── permissions-doc.js    # npm run permissions:doc → docs/PERMISSIONS.md
+│   │   ├── rules-doc.js          # npm run rules:doc → docs/STATUS-RULES.md + frontend rules.json
+│   │   └── check-status.js       # npm run check:status → lists impossible statuses
 │   ├── middleware/
 │   │   ├── auth.js               # JWT Bearer verification
 │   │   ├── rbac.js               # requireRole(): 403 with a clear message
@@ -231,49 +236,56 @@ Full v1 inventory (30 endpoints): [docs/v1/ENDPOINTS.md](docs/v1/ENDPOINTS.md).
 ### Vehicles
 | Method | Path               | Notes                                 |
 |--------|--------------------|---------------------------------------|
-| GET    | /api/vehicles      | `?status=Available&type=Truck&region=` |
-| POST   | /api/vehicles      | Create vehicle                        |
-| PUT    | /api/vehicles/:id  | Update vehicle                        |
-| DELETE | /api/vehicles/:id  | Blocked if status is On Trip          |
+| GET    | /api/vehicles      | `?status=Available&type=Truck&region=&archived=include\|only` (archived hidden by default) |
+| POST   | /api/vehicles      | Create vehicle (always starts Available) |
+| PUT    | /api/vehicles/:id  | Update details; can't change status    |
+| POST   | /api/vehicles/:id/status  | Retire / Reinstate: `{ "status": "Retired" \| "Available" }` |
+| DELETE | /api/vehicles/:id  | Deletes if no history, otherwise archives; refused On Trip, with open maintenance, or on a draft trip |
+| POST   | /api/vehicles/:id/restore | Un-archive                       |
 
 ### Drivers
 | Method | Path              | Notes                        |
 |--------|-------------------|------------------------------|
-| GET    | /api/drivers      | `?status=Available`          |
-| POST   | /api/drivers      | Create driver                |
-| PUT    | /api/drivers/:id  | Update driver                |
-| DELETE | /api/drivers/:id  | Blocked if status is On Trip |
+| GET    | /api/drivers      | `?status=Available&archived=include\|only` |
+| POST   | /api/drivers      | Create driver (always starts Available) |
+| PUT    | /api/drivers/:id  | Update details; can't change status |
+| POST   | /api/drivers/:id/status  | Off Duty / Available / Suspended (Fleet Manager or Safety Officer) |
+| DELETE | /api/drivers/:id  | Deletes if no trips, otherwise archives; refused On Trip or on a draft trip |
+| POST   | /api/drivers/:id/restore | Un-archive |
 
 ### Trips
 | Method | Path                       | Notes                                       |
 |--------|----------------------------|---------------------------------------------|
 | GET    | /api/trips                 | `?status=Draft`                             |
-| POST   | /api/trips                 | Create trip (Draft) — validates all rules   |
-| POST   | /api/trips/:id/dispatch    | Draft → Dispatched; records start odometer  |
+| POST   | /api/trips                 | Create trip (Draft) — validates all rules; response has `warnings` for double-booked drafts |
+| PUT    | /api/trips/:id             | Edit a Draft (a changed vehicle/driver must be free; cargo re-checked) |
+| DELETE | /api/trips/:id             | Delete a Draft (other trips are kept for reports) |
+| POST   | /api/trips/:id/dispatch    | Draft → Dispatched; re-checks status, licence, cargo; records start odometer |
 | POST   | /api/trips/:id/complete    | Dispatched → Completed; final odometer ≥ start, records actual distance |
-| POST   | /api/trips/:id/cancel      | Dispatched → Cancelled (atomic transaction) |
+| POST   | /api/trips/:id/cancel      | Draft or Dispatched → Cancelled (atomic transaction) |
 
 ### Maintenance
 | Method | Path                       | Notes                                     |
 |--------|----------------------------|-------------------------------------------|
 | GET    | /api/maintenance           | `?status=Open&vehicle_id=`                |
-| POST   | /api/maintenance           | Creates Open record, sets vehicle In Shop |
-| POST   | /api/maintenance/:id/close | Closes record, sets vehicle Available     |
+| POST   | /api/maintenance           | Creates Open record, sets vehicle In Shop (refused while On Trip or Retired) |
+| POST   | /api/maintenance/:id/close | Closes record; vehicle Available once no other job is open |
 
 ### Fuel & Expenses
-| Method | Path            |
-|--------|-----------------|
-| GET    | /api/fuel-logs  |
-| POST   | /api/fuel-logs  |
-| GET    | /api/expenses   |
-| POST   | /api/expenses   |
+| Method | Path            | Notes |
+|--------|-----------------|-------|
+| GET    | /api/fuel-logs  | |
+| POST   | /api/fuel-logs  | Optional `trip_id`: same vehicle, not a draft |
+| GET    | /api/expenses   | `?vehicle_id=&trip_id=` |
+| POST   | /api/expenses   | `type` from a fixed list (Toll, Driver food, Lodging / freshen-up, On-road repair, …); optional `trip_id` as above |
 
 ### Reports
 | Method | Path                    | Notes                          |
 |--------|-------------------------|--------------------------------|
 | GET    | /api/reports/dashboard  | KPI counts for dashboard       |
 | GET    | /api/reports/summary    | `{ vehicles: [...], totals }`: revenue, costs, profit, ROI %, km driven, km/L |
-| GET    | /api/reports/csv        | The same numbers as CSV, plus a fleet total row |
+| GET    | /api/reports/trips      | Per-trip revenue, fuel, trip expenses, profit, plus totals by expense category |
+| GET    | /api/reports/csv        | The same numbers as CSV, plus a total row; `?view=trips` for the trip report |
 
 Revenue counts completed trips only; total cost = fuel + maintenance + other expenses;
 ROI = profit ÷ acquisition cost (blank when no acquisition cost is recorded); km/L uses distance
@@ -302,9 +314,12 @@ All transitions run inside a single MySQL transaction.
 | 6 | Dispatch atomically sets vehicle + driver to `On Trip` and records the vehicle's odometer as the trip's start |
 | 7 | Complete requires `final_odometer` (≥ start) + `fuel_consumed`; records actual distance, updates odometer, inserts fuel log, sets both `Available` |
 | 8 | Cancel reverts vehicle + driver to `Available` |
-| 9 | Opening a maintenance record sets vehicle to `In Shop` |
-| 10 | Closing a maintenance record sets vehicle to `Available` (unless `Retired`) |
+| 9 | Opening a maintenance record sets vehicle to `In Shop`; not allowed while `On Trip` |
+| 10 | Closing the last open maintenance record sets vehicle to `Available` (unless `Retired`) |
 | 11 | All status transitions are wrapped in DB transactions |
+| 12 | Status changes only through the events in [docs/STATUS-RULES.md](docs/STATUS-RULES.md) (generated from `backend/status-rules.js`); `npm run check:status` lists contradictions in existing data |
+| 13 | A vehicle or driver with history is archived, not deleted; archived records can't be used until restored |
+| 14 | Costs can be linked to a trip only for the same vehicle and once the trip is dispatched |
 
 ---
 

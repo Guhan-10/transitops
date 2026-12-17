@@ -4,6 +4,7 @@ const auth   = require('../middleware/auth');
 const { permit } = require('../permissions');
 const schemas  = require('../schemas');
 const { validateBody, validateIdParam } = require('../middleware/validate');
+const { assertCostTarget } = require('../services/records');
 
 router.use(auth);
 router.param('id', validateIdParam);
@@ -31,9 +32,7 @@ router.get('/', permit('GET /api/fuel-logs'), async (req, res, next) => {
 router.post('/', permit('POST /api/fuel-logs'), validateBody(schemas.fuelLog), async (req, res, next) => {
   try {
     const { vehicle_id, trip_id, liters, cost, log_date } = req.body;
-    if (!vehicle_id || !liters || !cost || !log_date) {
-      return res.status(400).json({ error: 'vehicle_id, liters, cost, and log_date are required' });
-    }
+    await assertCostTarget(pool, vehicle_id, trip_id);
     const [result] = await pool.execute(
       'INSERT INTO fuel_logs (vehicle_id, trip_id, liters, cost, log_date) VALUES (?, ?, ?, ?, ?)',
       [vehicle_id, trip_id || null, liters, cost, log_date]

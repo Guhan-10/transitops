@@ -1,9 +1,34 @@
 import { useEffect, useState } from 'react';
 import client from '../api/client';
 import { Modal } from './Vehicles';
+import { rupees } from '../format';
+import { EXPENSE_TYPES } from '../rules';
 
 const EMPTY_FUEL = { vehicle_id: '', trip_id: '', liters: '', cost: '', log_date: '' };
-const EMPTY_EXP  = { vehicle_id: '', type: '', amount: '', expense_date: '' };
+const EMPTY_EXP  = { vehicle_id: '', trip_id: '', type: '', amount: '', expense_date: '' };
+
+// Costs go on a trip that is on the road or finished (never a draft), for the chosen vehicle.
+const tripsFor = (trips, vehicleId) =>
+  trips.filter(t => ['Dispatched', 'Completed'].includes(t.status) && String(t.vehicle_id) === String(vehicleId));
+
+const tripLabel = t => `#${t.id} ${t.source} → ${t.destination} (${t.status === 'Dispatched' ? 'on the road' : 'completed'})`;
+
+function TripSelect({ id, trips, vehicleId, value, onChange }) {
+  const options = tripsFor(trips, vehicleId);
+  return (
+    <div>
+      <label className="block text-xs font-medium text-gray-600 mb-1">Trip (optional)</label>
+      <select id={id} value={value} onChange={e => onChange(e.target.value)} disabled={!vehicleId}
+        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50">
+        <option value="">{vehicleId ? '— Not for a trip —' : 'Choose a vehicle first'}</option>
+        {options.map(t => <option key={t.id} value={t.id}>{tripLabel(t)}</option>)}
+      </select>
+      {vehicleId && options.length === 0 && (
+        <p className="text-xs text-gray-400 mt-1">This vehicle has no dispatched or completed trips.</p>
+      )}
+    </div>
+  );
+}
 
 export default function FuelExpenses() {
   const [tab,      setTab]      = useState('fuel');
@@ -11,7 +36,7 @@ export default function FuelExpenses() {
   const [trips,    setTrips]    = useState([]);
   const [fuels,    setFuels]    = useState([]);
   const [expenses, setExpenses] = useState([]);
-  const [summary,  setSummary]  = useState([]);
+  const [summary,  setSummary]  = useState({ vehicles: [], totals: null });
   const [modal,    setModal]    = useState(null);
   const [fuelForm, setFuelForm] = useState(EMPTY_FUEL);
   const [expForm,  setExpForm]  = useState(EMPTY_EXP);
@@ -20,7 +45,7 @@ export default function FuelExpenses() {
 
   function loadAll() {
     client.get('/vehicles').then(r => setVehicles(r.data)).catch(() => {});
-    client.get('/trips',   { params: { status: 'Completed' } }).then(r => setTrips(r.data)).catch(() => {});
+    client.get('/trips').then(r => setTrips(r.data)).catch(() => {});
     client.get('/fuel-logs').then(r => setFuels(r.data)).catch(() => {});
     client.get('/expenses').then(r => setExpenses(r.data)).catch(() => {});
     client.get('/reports/summary').then(r => setSummary(r.data)).catch(() => {});
@@ -31,7 +56,7 @@ export default function FuelExpenses() {
     e.preventDefault();
     setLoading(true); setError('');
     try {
-      await client.post('/fuel-logs', fuelForm);
+      await client.post('/fuel-logs', { ...fuelForm, trip_id: fuelForm.trip_id || undefined });
       loadAll(); setModal(null); setFuelForm(EMPTY_FUEL);
     } catch (err) {
       setError(err.response?.data?.error || 'Error logging fuel');
@@ -42,7 +67,7 @@ export default function FuelExpenses() {
     e.preventDefault();
     setLoading(true); setError('');
     try {
-      await client.post('/expenses', expForm);
+      await client.post('/expenses', { ...expForm, trip_id: expForm.trip_id || undefined });
       loadAll(); setModal(null); setExpForm(EMPTY_EXP);
     } catch (err) {
       setError(err.response?.data?.error || 'Error logging expense');
@@ -67,22 +92,33 @@ export default function FuelExpenses() {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {summary.length === 0 && (
+            {summary.vehicles.length === 0 && (
               <tr><td colSpan={5} className="px-4 py-6 text-center text-gray-400">No data</td></tr>
             )}
-            {summary.map(s => (
+            {summary.vehicles.map(s => (
               <tr key={s.id} className="hover:bg-gray-50">
                 <td className="px-4 py-3">
-                  <div className="font-medium">{s.name}</div>
+                  <div className="font-medium">{s.name}{s.archived && <span className="text-xs text-gray-400 italic"> (archived)</span>}</div>
                   <div className="text-xs text-gray-400">{s.registration_number}</div>
                 </td>
-                <td className="px-4 py-3 text-right">₹{Number(s.total_fuel_cost).toLocaleString()}</td>
-                <td className="px-4 py-3 text-right">₹{Number(s.total_maintenance_cost).toLocaleString()}</td>
-                <td className="px-4 py-3 text-right">₹{Number(s.total_expense_cost).toLocaleString()}</td>
-                <td className="px-4 py-3 text-right font-semibold">₹{Number(s.total_operational_cost).toLocaleString()}</td>
+                <td className="px-4 py-3 text-right">{rupees(s.fuel_cost)}</td>
+                <td className="px-4 py-3 text-right">{rupees(s.maintenance_cost)}</td>
+                <td className="px-4 py-3 text-right">{rupees(s.other_expenses)}</td>
+                <td className="px-4 py-3 text-right font-semibold">{rupees(s.total_cost)}</td>
               </tr>
             ))}
           </tbody>
+          {summary.totals && summary.vehicles.length > 0 && (
+            <tfoot className="bg-gray-50 border-t border-gray-200 font-semibold">
+              <tr>
+                <td className="px-4 py-3">Fleet total</td>
+                <td className="px-4 py-3 text-right">{rupees(summary.totals.fuel_cost)}</td>
+                <td className="px-4 py-3 text-right">{rupees(summary.totals.maintenance_cost)}</td>
+                <td className="px-4 py-3 text-right">{rupees(summary.totals.other_expenses)}</td>
+                <td className="px-4 py-3 text-right">{rupees(summary.totals.total_cost)}</td>
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
 
@@ -93,7 +129,7 @@ export default function FuelExpenses() {
             className={`pb-2 px-4 text-sm font-medium capitalize border-b-2 transition-colors ${
               tab === t ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}>
-            {t === 'fuel' ? 'Fuel Logs' : 'Other Expenses'}
+            {t === 'fuel' ? 'Fuel Logs' : 'Expenses'}
           </button>
         ))}
       </div>
@@ -124,7 +160,7 @@ export default function FuelExpenses() {
                     <td className="px-4 py-3">{f.vehicle_name}</td>
                     <td className="px-4 py-3">{f.trip_id ? `#${f.trip_id}` : '—'}</td>
                     <td className="px-4 py-3 text-right">{Number(f.liters).toLocaleString()}</td>
-                    <td className="px-4 py-3 text-right">₹{Number(f.cost).toLocaleString()}</td>
+                    <td className="px-4 py-3 text-right">{rupees(f.cost)}</td>
                     <td className="px-4 py-3">{f.log_date?.slice(0,10)}</td>
                   </tr>
                 ))}
@@ -146,20 +182,23 @@ export default function FuelExpenses() {
             <table className="min-w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
-                  {['Vehicle','Type','Amount','Date'].map(h => (
+                  {['Vehicle','Trip','Type','Amount','Date'].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {expenses.length === 0 && (
-                  <tr><td colSpan={4} className="px-4 py-6 text-center text-gray-400">No expenses</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-6 text-center text-gray-400">No expenses</td></tr>
                 )}
                 {expenses.map(ex => (
                   <tr key={ex.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3">{ex.vehicle_name}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {ex.trip_id ? <>#{ex.trip_id} <span className="text-xs text-gray-400">{ex.trip_source} → {ex.trip_destination}</span></> : '—'}
+                    </td>
                     <td className="px-4 py-3">{ex.type}</td>
-                    <td className="px-4 py-3 text-right">₹{Number(ex.amount).toLocaleString()}</td>
+                    <td className="px-4 py-3 text-right">{rupees(ex.amount)}</td>
                     <td className="px-4 py-3">{ex.expense_date?.slice(0,10)}</td>
                   </tr>
                 ))}
@@ -176,21 +215,14 @@ export default function FuelExpenses() {
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Vehicle</label>
               <select id="fuel-vehicle-id" required value={fuelForm.vehicle_id}
-                onChange={e => setFuelForm(f => ({ ...f, vehicle_id: e.target.value }))}
+                onChange={e => setFuelForm(f => ({ ...f, vehicle_id: e.target.value, trip_id: '' }))}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <option value="">Select vehicle…</option>
                 {vehicles.map(v => <option key={v.id} value={v.id}>{v.name} ({v.registration_number})</option>)}
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Trip (optional)</label>
-              <select id="fuel-trip-id" value={fuelForm.trip_id}
-                onChange={e => setFuelForm(f => ({ ...f, trip_id: e.target.value }))}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                <option value="">— No trip —</option>
-                {trips.map(t => <option key={t.id} value={t.id}>#{t.id} {t.source} → {t.destination}</option>)}
-              </select>
-            </div>
+            <TripSelect id="fuel-trip-id" trips={trips} vehicleId={fuelForm.vehicle_id} value={fuelForm.trip_id}
+              onChange={trip_id => setFuelForm(f => ({ ...f, trip_id }))} />
             {[
               { name: 'liters',   label: 'Liters',   required: true },
               { name: 'cost',     label: 'Cost (₹)',  required: true },
@@ -224,14 +256,24 @@ export default function FuelExpenses() {
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Vehicle</label>
               <select id="expense-vehicle-id" required value={expForm.vehicle_id}
-                onChange={e => setExpForm(f => ({ ...f, vehicle_id: e.target.value }))}
+                onChange={e => setExpForm(f => ({ ...f, vehicle_id: e.target.value, trip_id: '' }))}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <option value="">Select vehicle…</option>
                 {vehicles.map(v => <option key={v.id} value={v.id}>{v.name} ({v.registration_number})</option>)}
               </select>
             </div>
+            <TripSelect id="expense-trip-id" trips={trips} vehicleId={expForm.vehicle_id} value={expForm.trip_id}
+              onChange={trip_id => setExpForm(f => ({ ...f, trip_id }))} />
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Expense Type</label>
+              <select id="expense-type" required value={expForm.type}
+                onChange={e => setExpForm(f => ({ ...f, type: e.target.value }))}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">Select type…</option>
+                {EXPENSE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
             {[
-              { name: 'type',         label: 'Expense Type',  type: 'text',   required: true },
               { name: 'amount',       label: 'Amount (₹)',     type: 'number', required: true },
               { name: 'expense_date', label: 'Date',           type: 'date',   required: true },
             ].map(({ name, label, type, required }) => (

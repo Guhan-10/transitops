@@ -20,6 +20,12 @@
   "DELETE /api/vehicles/:id": [
     "FleetManager"
   ],
+  "POST /api/vehicles/:id/status": [
+    "FleetManager"
+  ],
+  "POST /api/vehicles/:id/restore": [
+    "FleetManager"
+  ],
   "GET /api/drivers": [
     "FleetManager",
     "SafetyOfficer"
@@ -39,6 +45,13 @@
   "DELETE /api/drivers/:id": [
     "FleetManager"
   ],
+  "POST /api/drivers/:id/status": [
+    "FleetManager",
+    "SafetyOfficer"
+  ],
+  "POST /api/drivers/:id/restore": [
+    "FleetManager"
+  ],
   "GET /api/trips": [
     "FleetManager",
     "Driver",
@@ -50,6 +63,12 @@
     "FinancialAnalyst"
   ],
   "POST /api/trips": [
+    "FleetManager"
+  ],
+  "PUT /api/trips/:id": [
+    "FleetManager"
+  ],
+  "DELETE /api/trips/:id": [
     "FleetManager"
   ],
   "POST /api/trips/:id/dispatch": [
@@ -108,6 +127,10 @@
     "FinancialAnalyst"
   ],
   "GET /api/reports/csv": [
+    "FleetManager",
+    "FinancialAnalyst"
+  ],
+  "GET /api/reports/trips": [
     "FleetManager",
     "FinancialAnalyst"
   ]

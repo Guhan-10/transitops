@@ -65,10 +65,11 @@ async function insertDriver(overrides = {}) {
 }
 
 // A trip in the given status; for Dispatched, the vehicle and driver are set On Trip to match.
-async function insertTrip({ status = 'Draft' } = {}) {
+// Pass an existing vehicle / driver ({ id }) to put several trips on the same one.
+async function insertTrip({ status = 'Draft', vehicle, driver } = {}) {
   const onTrip  = status === 'Dispatched';
-  const vehicle = await insertVehicle({ status: onTrip ? 'On Trip' : 'Available' });
-  const driver  = await insertDriver({ status: onTrip ? 'On Trip' : 'Available' });
+  vehicle = vehicle || await insertVehicle({ status: onTrip ? 'On Trip' : 'Available' });
+  driver  = driver  || await insertDriver({ status: onTrip ? 'On Trip' : 'Available' });
   const [res] = await pool.execute(
     `INSERT INTO trips (source, destination, vehicle_id, driver_id, cargo_weight, planned_distance, revenue, status)
      VALUES ('Bengaluru', 'Mysuru', ?, ?, 500, 150, 12000, ?)`,
@@ -86,17 +87,17 @@ async function insertFuelLog() {
   return { id: res.insertId, vehicle };
 }
 
-async function insertExpense() {
-  const vehicle = await insertVehicle();
+async function insertExpense({ vehicle, tripId = null, type = 'Toll', amount = 450 } = {}) {
+  vehicle = vehicle || await insertVehicle();
   const [res] = await pool.execute(
-    "INSERT INTO expenses (vehicle_id, type, amount, expense_date) VALUES (?, 'Toll', 450, '2026-11-01')",
-    [vehicle.id]
+    "INSERT INTO expenses (vehicle_id, trip_id, type, amount, expense_date) VALUES (?, ?, ?, ?, '2026-11-01')",
+    [vehicle.id, tripId, type, amount]
   );
   return { id: res.insertId, vehicle };
 }
 
-async function insertMaintenance() {
-  const vehicle = await insertVehicle({ status: 'In Shop' });
+async function insertMaintenance({ vehicle } = {}) {
+  vehicle = vehicle || await insertVehicle({ status: 'In Shop' });
   const [res] = await pool.execute(
     "INSERT INTO maintenance_logs (vehicle_id, description, cost, status) VALUES (?, 'Oil change', 1500, 'Open')",
     [vehicle.id]
@@ -123,6 +124,10 @@ function routesInCode() {
   return found;
 }
 
+async function archive(table, id) {
+  await pool.execute(`UPDATE ${table} SET archived_at = NOW() WHERE id = ?`, [id]);
+}
+
 async function getRow(table, id) {
   const [[row]] = await pool.execute(`SELECT * FROM ${table} WHERE id = ?`, [id]);
   return row;
@@ -130,5 +135,5 @@ async function getRow(table, id) {
 
 module.exports = {
   pool, resetDb, createUser, insertVehicle, insertDriver,
-  insertTrip, insertFuelLog, insertExpense, insertMaintenance, getRow, routesInCode,
+  insertTrip, insertFuelLog, insertExpense, insertMaintenance, getRow, archive, routesInCode,
 };

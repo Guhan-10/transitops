@@ -18,15 +18,21 @@ action, e.g. *"A Driver can't add vehicles. Only Fleet Manager can."*
 | `GET /api/vehicles/:id` | ✅ | ✅ | ✅ | ✅ | view a vehicle |
 | `POST /api/vehicles` | ✅ | — | — | — | add vehicles |
 | `PUT /api/vehicles/:id` | ✅ | — | — | — | edit vehicles |
-| `DELETE /api/vehicles/:id` | ✅ | — | — | — | delete vehicles |
+| `DELETE /api/vehicles/:id` | ✅ | — | — | — | delete or archive vehicles |
+| `POST /api/vehicles/:id/status` | ✅ | — | — | — | retire or reinstate vehicles |
+| `POST /api/vehicles/:id/restore` | ✅ | — | — | — | restore archived vehicles |
 | `GET /api/drivers` | ✅ | — | ✅ | — | view drivers |
 | `GET /api/drivers/:id` | ✅ | — | ✅ | — | view a driver |
 | `POST /api/drivers` | ✅ | — | ✅ | — | add drivers |
 | `PUT /api/drivers/:id` | ✅ | — | ✅ | — | edit drivers |
-| `DELETE /api/drivers/:id` | ✅ | — | — | — | delete drivers |
+| `DELETE /api/drivers/:id` | ✅ | — | — | — | delete or archive drivers |
+| `POST /api/drivers/:id/status` | ✅ | — | ✅ | — | change a driver's duty status |
+| `POST /api/drivers/:id/restore` | ✅ | — | — | — | restore archived drivers |
 | `GET /api/trips` | ✅ | ✅ | — | ✅ | view trips |
 | `GET /api/trips/:id` | ✅ | ✅ | — | ✅ | view a trip |
 | `POST /api/trips` | ✅ | — | — | — | create trips |
+| `PUT /api/trips/:id` | ✅ | — | — | — | edit draft trips |
+| `DELETE /api/trips/:id` | ✅ | — | — | — | delete draft trips |
 | `POST /api/trips/:id/dispatch` | ✅ | — | — | — | dispatch trips |
 | `POST /api/trips/:id/complete` | ✅ | — | — | — | complete trips |
 | `POST /api/trips/:id/cancel` | ✅ | — | — | — | cancel trips |
@@ -42,6 +48,7 @@ action, e.g. *"A Driver can't add vehicles. Only Fleet Manager can."*
 | `GET /api/reports/dashboard` | ✅ | ✅ | ✅ | ✅ | view the dashboard |
 | `GET /api/reports/summary` | ✅ | — | — | ✅ | view cost reports |
 | `GET /api/reports/csv` | ✅ | — | — | ✅ | export cost reports |
+| `GET /api/reports/trips` | ✅ | — | — | ✅ | view trip profit reports |
 <!-- END GENERATED MATRIX -->
 
 ## Why each role has what it has

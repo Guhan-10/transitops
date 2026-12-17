@@ -4,6 +4,8 @@ const auth   = require('../middleware/auth');
 const { permit } = require('../permissions');
 const schemas  = require('../schemas');
 const { validateBody, validateIdParam } = require('../middleware/validate');
+const { nextStatus } = require('../status-rules');
+const { findVehicle, assertNotArchived, openJobCount } = require('../services/records');
 
 router.use(auth);
 router.param('id', validateIdParam);
@@ -26,30 +28,23 @@ router.get('/', permit('GET /api/maintenance'), async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Create Open maintenance record — automatically sets vehicle status to In Shop
+// Open a maintenance job — vehicle goes In Shop (Stage 2.4: not while On Trip or Retired).
 router.post('/', permit('POST /api/maintenance'), validateBody(schemas.maintenance), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
 
     const { vehicle_id, description, cost } = req.body;
-    if (!vehicle_id || !description) {
-      await conn.rollback();
-      return res.status(400).json({ error: 'vehicle_id and description are required' });
-    }
-
-    const [[vehicle]] = await conn.execute('SELECT * FROM vehicles WHERE id = ? FOR UPDATE', [vehicle_id]);
+    const vehicle = await findVehicle(conn, vehicle_id, { forUpdate: true });
     if (!vehicle) { await conn.rollback(); return res.status(404).json({ error: 'Vehicle not found' }); }
-    if (vehicle.status === 'Retired') {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Cannot create maintenance record for a Retired vehicle' });
-    }
+    assertNotArchived('vehicle', vehicle);
+    const to = nextStatus('vehicle', vehicle.status, 'maintenance_open');
 
     const [result] = await conn.execute(
       `INSERT INTO maintenance_logs (vehicle_id, description, cost, status) VALUES (?, ?, ?, 'Open')`,
       [vehicle_id, description, cost || 0]
     );
-    await conn.execute("UPDATE vehicles SET status = 'In Shop' WHERE id = ?", [vehicle_id]);
+    await conn.execute('UPDATE vehicles SET status = ? WHERE id = ?', [to, vehicle_id]);
 
     await conn.commit();
     const [[record]] = await pool.execute(
@@ -65,7 +60,7 @@ router.post('/', permit('POST /api/maintenance'), validateBody(schemas.maintenan
   }
 });
 
-// Close maintenance record — sets vehicle back to Available unless Retired
+// Close a job — the vehicle is Available again only when no other job is open (Stage 2.4).
 router.post('/:id/close', permit('POST /api/maintenance/:id/close'), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
@@ -78,16 +73,15 @@ router.post('/:id/close', permit('POST /api/maintenance/:id/close'), async (req,
       return res.status(409).json({ error: 'Maintenance record is already closed' });
     }
 
-    const [[vehicle]] = await conn.execute('SELECT * FROM vehicles WHERE id = ? FOR UPDATE', [record.vehicle_id]);
-    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const vehicle = await findVehicle(conn, record.vehicle_id, { forUpdate: true });
+    const to = nextStatus('vehicle', vehicle.status, 'maintenance_close',
+      { otherOpenJobs: await openJobCount(conn, vehicle.id, { except: record.id }) });
 
     await conn.execute(
-      "UPDATE maintenance_logs SET status = 'Closed', closed_at = ? WHERE id = ?",
-      [now, req.params.id]
+      "UPDATE maintenance_logs SET status = 'Closed', closed_at = NOW() WHERE id = ?",
+      [req.params.id]
     );
-    if (vehicle.status !== 'Retired') {
-      await conn.execute("UPDATE vehicles SET status = 'Available' WHERE id = ?", [record.vehicle_id]);
-    }
+    await conn.execute('UPDATE vehicles SET status = ? WHERE id = ?', [to, vehicle.id]);
 
     await conn.commit();
     const [[updated]] = await pool.execute('SELECT * FROM maintenance_logs WHERE id = ?', [req.params.id]);
