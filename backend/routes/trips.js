@@ -6,6 +6,7 @@ const schemas  = require('../schemas');
 const { validateBody, validateIdParam } = require('../middleware/validate');
 const { nextStatus, StatusError, HINTS } = require('../status-rules');
 const { findVehicle, findDriver, assertNotArchived, vehicleLabel } = require('../services/records');
+const { today } = require('../dates');
 
 router.use(auth);
 router.param('id', validateIdParam);
@@ -20,8 +21,8 @@ const TRIP_SQL = `
 `;
 
 const km = n => Number(n).toLocaleString('en-IN');
-const today = () => new Date().toISOString().slice(0, 10);
-const licenceExpired = d => String(d instanceof Date ? d.toISOString().slice(0, 10) : d).slice(0, 10) < today();
+// license_expiry is 'YYYY-MM-DD' (db.js); a licence is still valid on its expiry day.
+const licenceExpired = expiry => expiry < today();
 
 // Stage 2.5: drafts don't hold a vehicle or driver, so warn (not refuse) when they clash.
 function addWarnings(rows) {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import client from '../api/client';
 import { Modal } from './Vehicles';
-import { rupees } from '../format';
+import { rupees, localDate } from '../format';
 import { EXPENSE_TYPES } from '../rules';
 
 const EMPTY_FUEL = { vehicle_id: '', trip_id: '', liters: '', cost: '', log_date: '' };
@@ -161,7 +161,7 @@ export default function FuelExpenses() {
                     <td className="px-4 py-3">{f.trip_id ? `#${f.trip_id}` : '—'}</td>
                     <td className="px-4 py-3 text-right">{Number(f.liters).toLocaleString()}</td>
                     <td className="px-4 py-3 text-right">{rupees(f.cost)}</td>
-                    <td className="px-4 py-3">{f.log_date?.slice(0,10)}</td>
+                    <td className="px-4 py-3">{localDate(f.log_date)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -199,7 +199,7 @@ export default function FuelExpenses() {
                     </td>
                     <td className="px-4 py-3">{ex.type}</td>
                     <td className="px-4 py-3 text-right">{rupees(ex.amount)}</td>
-                    <td className="px-4 py-3">{ex.expense_date?.slice(0,10)}</td>
+                    <td className="px-4 py-3">{localDate(ex.expense_date)}</td>
                   </tr>
                 ))}
               </tbody>

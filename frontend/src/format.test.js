@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { rupees, km, fixed2, percent } from './format';
+import { rupees, km, fixed2, percent, localDate, daysUntil } from './format';
 
 describe('display formats', () => {
   test('rupees use Indian grouping and always 2 decimals', () => {
@@ -18,5 +18,24 @@ describe('display formats', () => {
     expect(percent(-3.23)).toBe('-3.23%');
     expect(percent(2)).toBe('2.00%');
     expect(percent(null)).toBe('—');
+  });
+});
+
+describe('dates', () => {
+  test('calendar days from the API are shown exactly as stored', () => {
+    expect(localDate('2029-03-31')).toBe('2029-03-31');
+    expect(localDate(null)).toBe('—');
+  });
+
+  test("timestamps show the viewer's local date, not the UTC one", () => {
+    // 01:30 on 18 Dec where the test runs; in India that instant is 17 Dec 20:00 UTC.
+    const lateNight = new Date(2026, 11, 18, 1, 30);
+    expect(localDate(lateNight.toISOString())).toBe('2026-12-18');
+  });
+
+  test('days until a licence expires: 0 on the day itself, negative after', () => {
+    expect(daysUntil('2026-12-17', '2026-12-17')).toBe(0);
+    expect(daysUntil('2026-12-16', '2026-12-17')).toBe(-1);
+    expect(daysUntil('2027-01-16', '2026-12-17')).toBe(30);
   });
 });

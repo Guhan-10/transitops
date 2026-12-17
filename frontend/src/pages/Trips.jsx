@@ -3,6 +3,7 @@ import client from '../api/client';
 import { StatusBadge } from './Dashboard';
 import { Modal, Notice } from './Vehicles';
 import { useCan } from '../context/AuthContext';
+import { todayLocal } from '../format';
 
 const EMPTY_TRIP = { source: '', destination: '', vehicle_id: '', driver_id: '', cargo_weight: '', planned_distance: '', revenue: '' };
 const EMPTY_COMPLETE = { final_odometer: '', fuel_consumed: '', fuel_cost: '' };
@@ -155,8 +156,9 @@ export default function Trips() {
   }
 
   const startOdometer = trips.find(t => t.id === activeTrip)?.start_odometer ?? null;
-  const today = new Date().toISOString().slice(0, 10);
-  const validDrivers = drivers.filter(d => new Date(d.license_expiry) >= new Date() && d.status === 'Available');
+  // Same rule as the server: a licence is valid up to and including its expiry day.
+  const today = todayLocal();
+  const validDrivers = drivers.filter(d => d.license_expiry >= today && d.status === 'Available');
   const driverChoices = editTrip && !validDrivers.some(d => d.id === editTrip.driver_id)
     ? [{ id: editTrip.driver_id, name: editTrip.driver_name, current: true }, ...validDrivers]
     : validDrivers;
@@ -299,7 +301,7 @@ export default function Trips() {
                 <option value="">Select driver…</option>
                 {driverChoices.map(d => (
                   <option key={d.id} value={d.id}>
-                    {d.name}{d.current ? ' — current, not available now' : ` — expires ${d.license_expiry?.slice(0,10)}`}
+                    {d.name}{d.current ? ' — current, not available now' : ` — expires ${d.license_expiry}`}
                   </option>
                 ))}
               </select>

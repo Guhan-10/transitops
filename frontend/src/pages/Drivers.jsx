@@ -4,14 +4,16 @@ import { StatusBadge } from './Dashboard';
 import { ActionButton, Modal, Notice } from './Vehicles';
 import { useCan } from '../context/AuthContext';
 import { statusActions } from '../rules';
+import { daysUntil } from '../format';
 
 // No status here: a new driver starts Available; the status buttons in the list change it.
 const EMPTY = { name: '', license_number: '', license_category: '', license_expiry: '', contact_number: '', safety_score: 100 };
 const FIELDS = Object.keys(EMPTY);
 
-function expiryClass(dateStr) {
-  if (!dateStr) return '';
-  const diff = (new Date(dateStr) - new Date()) / (1000 * 60 * 60 * 24);
+// Red once expired (a licence is still valid on its expiry day), amber within 30 days.
+function expiryClass(day) {
+  if (!day) return '';
+  const diff = daysUntil(day);
   if (diff < 0)  return 'bg-red-50 text-red-700 font-semibold';
   if (diff < 30) return 'bg-yellow-50 text-yellow-700 font-semibold';
   return '';
@@ -50,7 +52,7 @@ export default function Drivers() {
 
   function openAdd()   { setForm(EMPTY); setEditId(null); setError(''); setModal('add'); }
   function openEdit(d) {
-    setForm({ ...Object.fromEntries(FIELDS.map(k => [k, d[k] ?? ''])), license_expiry: d.license_expiry?.slice(0, 10) });
+    setForm({ ...Object.fromEntries(FIELDS.map(k => [k, d[k] ?? ''])), license_expiry: d.license_expiry ?? '' });
     setEditId(d.id); setError(''); setModal('edit');
   }
   function closeModal(){ setModal(null); }
@@ -145,7 +147,7 @@ export default function Drivers() {
                 <td className="px-4 py-3 font-mono text-xs">{d.license_number}</td>
                 <td className="px-4 py-3">{d.license_category}</td>
                 <td className={`px-4 py-3 text-xs rounded ${expiryClass(d.license_expiry)}`}>
-                  {d.license_expiry?.slice(0,10) || '—'}
+                  {d.license_expiry || '—'}
                 </td>
                 <td className="px-4 py-3">{d.contact_number || '—'}</td>
                 <td className="px-4 py-3 text-right">{d.safety_score}</td>

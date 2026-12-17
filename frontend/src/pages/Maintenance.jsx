@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import client from '../api/client';
 import { StatusBadge } from './Dashboard';
 import { Modal } from './Vehicles';
+import { localDate, rupees } from '../format';
 
 const EMPTY = { vehicle_id: '', description: '', cost: '' };
 
@@ -86,10 +87,10 @@ export default function Maintenance() {
                   <div className="text-xs text-gray-400">{r.registration_number}</div>
                 </td>
                 <td className="px-4 py-3 max-w-xs truncate">{r.description}</td>
-                <td className="px-4 py-3 text-right">${Number(r.cost).toLocaleString()}</td>
+                <td className="px-4 py-3 text-right">{rupees(r.cost)}</td>
                 <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
-                <td className="px-4 py-3 text-xs text-gray-500">{r.created_at?.slice(0,10)}</td>
-                <td className="px-4 py-3 text-xs text-gray-500">{r.closed_at?.slice(0,10) || '—'}</td>
+                <td className="px-4 py-3 text-xs text-gray-500">{localDate(r.created_at)}</td>
+                <td className="px-4 py-3 text-xs text-gray-500">{localDate(r.closed_at)}</td>
                 <td className="px-4 py-3">
                   {r.status === 'Open' && (
                     <button id={`btn-close-maint-${r.id}`} onClick={() => handleClose(r.id)}

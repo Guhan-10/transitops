@@ -14,3 +14,7 @@ if (!process.env.DB_NAME || !process.env.DB_NAME.endsWith('_test')) {
     'Copy backend/.env.test.example to backend/.env.test or set DB_* variables.'
   );
 }
+
+// Run in India time, where the app's users are. In UTC (CI's default) a date that slips back
+// a day at local midnight looks correct, so tests/dates.test.js could never catch it.
+process.env.TZ = 'Asia/Kolkata';

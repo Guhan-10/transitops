@@ -39,6 +39,10 @@ Generate `JWT_SECRET` with:
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
+`APP_TIME_ZONE` (default `Asia/Kolkata`) decides what "today" is for licence-expiry checks and
+the date on a trip's fuel log. Dates are stored as calendar days and timestamps as UTC, so the
+server's own time zone doesn't matter; the browser shows timestamps in local time.
+
 Frontend (optional for local dev; defaults to `http://localhost:3001`):
 
 ```bash
@@ -168,7 +172,8 @@ transitops/
 │   ├── schemas.js                # Field rules for every write route (validation)
 │   ├── status-rules.js           # Allowed vehicle/driver status changes (Stage 2.4)
 │   ├── server.js                 # Entry point: loads .env, starts listening
-│   ├── db.js                     # mysql2 connection pool
+│   ├── db.js                     # mysql2 connection pool (DATE as 'YYYY-MM-DD', timestamps in UTC)
+│   ├── dates.js                  # today() in APP_TIME_ZONE
 │   ├── .env.test.example         # Test database template
 │   ├── migrations/               # Numbered SQL changes on top of schema.sql
 │   ├── seeds/                    # Reference dataset + its hand-worked expected totals
