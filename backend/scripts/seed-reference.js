@@ -26,11 +26,14 @@ async function rowCount(conn) {
 }
 
 // Inserts the whole dataset in one transaction. Returns { vehicles: {V1: id…}, drivers, trips, users }.
-async function loadReference(pool, { password = data.DEFAULT_PASSWORD, hashRounds = 10 } = {}) {
+// reset: true wipes every table inside the same transaction, so readers see the old data until the
+// new data is in (the live demo's nightly reset), and a failed load leaves the old data in place.
+async function loadReference(pool, { password = data.DEFAULT_PASSWORD, hashRounds = 10, reset = false } = {}) {
   const conn = await pool.getConnection();
   const ids  = { vehicles: {}, drivers: {}, trips: {}, users: {} };
   try {
     await conn.beginTransaction();
+    if (reset) await wipe(conn);
 
     for (const v of data.vehicles) {
       const [r] = await conn.execute(
@@ -121,12 +124,12 @@ if (require.main === module) {
       if (existing && !reset) {
         throw new Error(`${db} already holds ${existing} rows. Re-run with --reset to wipe them and load the reference dataset.`);
       }
-      if (reset) { await wipe(conn); console.log(`Wiped every TransitOps table in ${db}.`); }
     } finally {
       conn.release();
     }
 
-    await loadReference(pool, { password: process.env.SEED_PASSWORD || data.DEFAULT_PASSWORD });
+    await loadReference(pool, { password: process.env.SEED_PASSWORD || data.DEFAULT_PASSWORD, reset });
+    if (reset) console.log(`Wiped every TransitOps table in ${db}.`);
     console.log(`Loaded the reference dataset into ${db}: ${data.vehicles.length} vehicles, ` +
       `${data.drivers.length} drivers, ${data.trips.length} trips, ${data.users.length} users.`);
     console.log(`Log in as ${data.users.map(u => u.email).join(', ')} — password ` +

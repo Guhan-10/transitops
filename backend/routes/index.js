@@ -4,6 +4,7 @@
  */
 module.exports = [
   ['/api/auth',        require('./auth')],
+  ['/api/demo',        require('./demo')],
   ['/api/vehicles',    require('./vehicles')],
   ['/api/drivers',     require('./drivers')],
   ['/api/trips',       require('./trips')],

@@ -14,13 +14,23 @@ export function AuthProvider({ children }) {
     }
   });
 
-  const login = useCallback(async (email, password) => {
-    const { data } = await client.post('/auth/login', { email, password });
+  const signIn = useCallback(data => {
     localStorage.setItem('transitops_token', data.token);
     localStorage.setItem('transitops_user', JSON.stringify(data.user));
     setUser(data.user);
     return data.user;
   }, []);
+
+  const login = useCallback(async (email, password) => {
+    const { data } = await client.post('/auth/login', { email, password });
+    return signIn(data);
+  }, [signIn]);
+
+  // Live demo (step 6.7): one click signs in as that role's demo user; user.demo is true.
+  const demoLogin = useCallback(async role => {
+    const { data } = await client.post('/demo/login', { role });
+    return signIn(data);
+  }, [signIn]);
 
   const logout = useCallback(() => {
     localStorage.removeItem('transitops_token');
@@ -29,7 +39,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, login, logout }}>
+    <AuthContext.Provider value={{ user, login, demoLogin, logout }}>
       {children}
     </AuthContext.Provider>
   );

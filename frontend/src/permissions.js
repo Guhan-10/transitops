@@ -4,6 +4,16 @@
  */
 import MATRIX from './generated/permissions.json';
 
+export const ROLE_LABELS = {
+  FleetManager:     'Fleet Manager',
+  Driver:           'Driver',
+  SafetyOfficer:    'Safety Officer',
+  FinancialAnalyst: 'Financial Analyst',
+};
+
+/** "FleetManager" → "Fleet Manager"; unknown roles are shown as they are. */
+export const roleLabel = role => ROLE_LABELS[role] || role;
+
 /** True if `role` may call the API endpoint `key`, e.g. can('Driver', 'POST /api/vehicles'). */
 export function can(role, key) {
   const roles = MATRIX[key];

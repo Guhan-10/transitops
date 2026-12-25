@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import MATRIX from './generated/permissions.json';
-import { PAGES, can, visiblePages } from './permissions';
+import { PAGES, ROLE_LABELS, can, roleLabel, visiblePages } from './permissions';
 
 const labels = role => visiblePages(role).map(p => p.label);
 
@@ -42,5 +42,14 @@ describe('permission keys', () => {
   test('buttons follow the matrix: only the Fleet Manager adds vehicles', () => {
     expect(can('FleetManager', 'POST /api/vehicles')).toBe(true);
     expect(can('Driver', 'POST /api/vehicles')).toBe(false);
+  });
+});
+
+describe('role labels', () => {
+  test('every role in the matrix has a readable label', () => {
+    const roles = new Set(Object.values(MATRIX).flat());
+    for (const role of roles) expect(ROLE_LABELS[role]).toMatch(/^[A-Z][a-z]+( [A-Z][a-z]+)?$/);
+    expect(roleLabel('FinancialAnalyst')).toBe('Financial Analyst');
+    expect(roleLabel('Someone')).toBe('Someone');
   });
 });

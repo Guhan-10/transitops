@@ -21,6 +21,9 @@ const PERMISSIONS = {
   'GET /api/health':                   { public: true, action: 'check API health' },
   'POST /api/auth/login':              { public: true, action: 'sign in' },
   'POST /api/auth/signup':             { public: true, action: 'sign up (closed: always refused)' },
+  'GET /api/demo':                     { public: true, action: 'see whether the live demo is on' },
+  'POST /api/demo/login':              { public: true, action: 'sign in to the live demo as a role (DEMO_MODE only)' },
+  'POST /api/demo/reset':              { public: true, action: 'reload the demo data (DEMO_MODE + DEMO_RESET_TOKEN only)' },
 
   'GET /api/vehicles':                 { roles: ALL,          action: 'view vehicles' },
   'GET /api/vehicles/:id':             { roles: ALL,          action: 'view a vehicle' },

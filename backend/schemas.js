@@ -17,6 +17,11 @@ const login = {
   password: { type: 'secret', label: 'Password', max: 200, required: true },
 };
 
+// One-click demo login (step 6.7): just the role to try.
+const demoLogin = {
+  role: { type: 'enum', label: 'Role', values: ['FleetManager', 'Driver', 'SafetyOfficer', 'FinancialAnalyst'], required: true },
+};
+
 const vehicle = {
   registration_number: { type: 'registration', label: 'Registration Number', required: true },
   name:                text('Vehicle Name', 120, true),
@@ -94,6 +99,6 @@ const expense = {
 };
 
 module.exports = {
-  login, vehicle, vehicleStatus, driver, driverStatus, trip, tripComplete, maintenance, fuelLog, expense,
+  login, demoLogin, vehicle, vehicleStatus, driver, driverStatus, trip, tripComplete, maintenance, fuelLog, expense,
   VEHICLE_STATUSES, DRIVER_STATUSES, EXPENSE_TYPES,
 };

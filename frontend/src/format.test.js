@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { rupees, km, fixed2, percent, localDate, daysUntil } from './format';
+import { rupees, km, fixed2, percent, localDate, localDateTime, daysUntil } from './format';
 
 describe('display formats', () => {
   test('rupees use Indian grouping and always 2 decimals', () => {
@@ -37,5 +37,19 @@ describe('dates', () => {
     expect(daysUntil('2026-12-17', '2026-12-17')).toBe(0);
     expect(daysUntil('2026-12-16', '2026-12-17')).toBe(-1);
     expect(daysUntil('2027-01-16', '2026-12-17')).toBe(30);
+  });
+});
+
+describe('localDateTime', () => {
+  test('shows a timestamp as a readable local date and time', () => {
+    const text = localDateTime('2026-12-24T20:30:00.000Z');
+    expect(text).toMatch(/2026/);
+    expect(text).toMatch(/Dec/);
+  });
+
+  test('blank or broken values show a dash', () => {
+    expect(localDateTime(null)).toBe('—');
+    expect(localDateTime('')).toBe('—');
+    expect(localDateTime('not a date')).toBe('—');
   });
 });

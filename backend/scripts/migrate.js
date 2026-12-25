@@ -74,4 +74,4 @@ if (require.main === module) {
   })().catch(err => { console.error(err.message); process.exit(1); });
 }
 
-module.exports = { migrate, migrationFiles };
+module.exports = { migrate, migrationFiles, connect };

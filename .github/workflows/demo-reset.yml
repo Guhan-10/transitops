@@ -1,0 +1,40 @@
+name: Reset live demo data
+
+# Step 6.7: every night at 02:00 India time (20:30 UTC), reload the live demo's made-up
+# fleet so each visitor starts from the same data. Also runs by hand from the Actions tab
+# ("Run workflow"), e.g. right after setting up the demo database.
+#
+# Needs the VITE_API_URL repository variable (already used by the deploy) and the
+# DEMO_RESET_TOKEN secret, which must equal DEMO_RESET_TOKEN on the backend host.
+# The backend refuses the reset unless it runs with DEMO_MODE=true.
+on:
+  schedule:
+    - cron: '30 20 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: demo-reset
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    name: Reset demo data
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Reload the reference dataset
+        env:
+          API_URL: ${{ vars.VITE_API_URL }}
+          DEMO_RESET_TOKEN: ${{ secrets.DEMO_RESET_TOKEN }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$DEMO_RESET_TOKEN" ]; then
+            echo "::warning::VITE_API_URL variable or DEMO_RESET_TOKEN secret is not set; nothing was reset."
+            exit 0
+          fi
+          # A free host sleeps when idle; the first request wakes it, so allow time and retries.
+          curl -fsS --retry 5 --retry-delay 30 --retry-all-errors --max-time 120 \
+            -X POST "${API_URL%/}/api/demo/reset" \
+            -H "Authorization: Bearer $DEMO_RESET_TOKEN"
+          echo

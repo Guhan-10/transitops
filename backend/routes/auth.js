@@ -1,9 +1,9 @@
 const router   = require('express').Router();
 const bcrypt   = require('bcryptjs');
-const jwt      = require('jsonwebtoken');
 const pool     = require('../db');
 const schemas  = require('../schemas');
 const { validateBody } = require('../middleware/validate');
+const { signIn } = require('../tokens');
 
 // POST /api/auth/signup — closed (Stage 1.3). Accounts are created by the fleet:
 // the first admin with `npm run create-user`, everyone else by invite (Stage 4).
@@ -34,12 +34,7 @@ router.post('/login', validateBody(schemas.login), async (req, res, next) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    const token = jwt.sign(
-      { id: user.id, name: user.name, email: user.email, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
-    res.json({ token, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+    res.json(signIn(user));
   } catch (err) {
     next(err);
   }

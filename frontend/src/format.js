@@ -45,3 +45,10 @@ export const todayLocal = () => localDate(new Date());
 export function daysUntil(day, from = todayLocal()) {
   return Math.round((Date.parse(day) - Date.parse(from)) / 86_400_000); // both parse as UTC midnight
 }
+
+/** A timestamp as the viewer's local date and time, e.g. "25 Dec 2026, 2:00 am". */
+export function localDateTime(value) {
+  if (value == null || value === '') return '—';
+  const d = new Date(value);
+  return isNaN(d) ? '—' : d.toLocaleString(IN, { dateStyle: 'medium', timeStyle: 'short' });
+}

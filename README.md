@@ -63,6 +63,10 @@ npm run migrate            # add -- --status to list applied/pending without cha
 
 Run it again whenever you pull a change that adds a migration.
 
+No `mysql` client (e.g. a new hosted database)? `npm run db:setup` does both steps with Node alone:
+it loads `schema.sql` if the tables don't exist yet, then applies the pending migrations. It is safe
+to run again.
+
 ### 3. Start the servers
 
 **Backend** (port 3001):
@@ -111,6 +115,13 @@ It adds one login per role (`manager@`, `driver@`, `safety@`, `finance@reference
 `reference-demo` or `SEED_PASSWORD`). The expected totals are in
 [docs/reference-dataset/](docs/reference-dataset/README.md).
 
+### Live demo mode (optional)
+
+Set `DEMO_MODE=true` in `backend/.env` and the login page offers one-click sign-in for each role,
+as the reference users above, with a banner saying it is the demo. The hosted demo reloads the
+reference dataset every night (`.github/workflows/demo-reset.yml`). Only use it on a throwaway
+database: the reset wipes every table. Setup: [docs/DEPLOY.md](docs/DEPLOY.md#live-demo-step-67).
+
 ### 4. Run the tests
 
 The backend tests use a **separate** database and drop and recreate all of its tables.
@@ -143,7 +154,7 @@ npm test
 ### Hosting and CI
 
 See [docs/DEPLOY.md](docs/DEPLOY.md). Every pull request runs the tests and the frontend build;
-pushes to `main` deploy only when both pass.
+pushes to `main` deploy only when both pass. A second workflow resets the live demo's data nightly.
 
 ---
 
@@ -154,6 +165,7 @@ transitops/
 ├── schema.sql                    # v1 baseline: run once to create DB and tables, then npm run migrate
 ├── .env.example                  # Backend env template (no secrets)
 ├── .github/workflows/ci.yml      # Tests on every PR; deploy on green main
+├── .github/workflows/demo-reset.yml # Nightly reload of the live demo data (02:00 IST)
 ├── docs/
 │   ├── DEPLOY.md                 # Hosting + CI setup
 │   ├── PERMISSIONS.md            # Endpoint × role matrix (generated table + reasoning)
@@ -174,6 +186,8 @@ transitops/
 │   ├── server.js                 # Entry point: loads .env, starts listening
 │   ├── db.js                     # mysql2 connection pool (DATE as 'YYYY-MM-DD', timestamps in UTC)
 │   ├── dates.js                  # today() in APP_TIME_ZONE
+│   ├── tokens.js                 # signIn(): the login JWT (24h; demo sessions 12h)
+│   ├── demo.js                   # Live demo: DEMO_MODE, demo roles, reset token check
 │   ├── .env.test.example         # Test database template
 │   ├── migrations/               # Numbered SQL changes on top of schema.sql
 │   ├── seeds/                    # Reference dataset + its hand-worked expected totals
@@ -182,6 +196,7 @@ transitops/
 │   ├── scripts/
 │   │   ├── create-user.js        # npm run create-user (first admin, other users)
 │   │   ├── migrate.js            # npm run migrate
+│   │   ├── db-setup.js           # npm run db:setup (schema.sql if new, then migrations)
 │   │   ├── seed-reference.js     # npm run seed:reference
 │   │   ├── permissions-doc.js    # npm run permissions:doc → docs/PERMISSIONS.md
 │   │   ├── rules-doc.js          # npm run rules:doc → docs/STATUS-RULES.md + frontend rules.json
@@ -193,6 +208,7 @@ transitops/
 │   ├── routes/
 │   │   ├── index.js              # Router list and mount paths
 │   │   ├── auth.js               # /api/auth/login (signup is closed)
+│   │   ├── demo.js               # /api/demo: one-click demo login, nightly reset
 │   │   ├── vehicles.js           # /api/vehicles (CRUD)
 │   │   ├── drivers.js            # /api/drivers (CRUD)
 │   │   ├── trips.js              # /api/trips + dispatch/complete/cancel
@@ -237,6 +253,13 @@ Full v1 inventory (30 endpoints): [docs/v1/ENDPOINTS.md](docs/v1/ENDPOINTS.md).
 |--------|--------------------|---------------------------------------|
 | POST   | /api/auth/signup   | Closed: always `403`. Use `npm run create-user` |
 | POST   | /api/auth/login    | `{ email, password }`                 |
+
+### Live demo (only with `DEMO_MODE=true`)
+| Method | Path             | Notes |
+|--------|------------------|-------|
+| GET    | /api/demo        | `{ enabled: false }`, or `{ enabled: true, loadedAt, roles: [{ role, label, summary }] }` |
+| POST   | /api/demo/login  | `{ role }` → `{ token, user }` for that role's reference user; `404` when demo mode is off |
+| POST   | /api/demo/reset  | `Authorization: Bearer <DEMO_RESET_TOKEN>`: wipes every table and reloads the reference dataset |
 
 ### Vehicles
 | Method | Path               | Notes                                 |

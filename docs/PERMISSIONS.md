@@ -14,6 +14,9 @@ action, e.g. *"A Driver can't add vehicles. Only Fleet Manager can."*
 | `GET /api/health` | public | public | public | public | check API health |
 | `POST /api/auth/login` | public | public | public | public | sign in |
 | `POST /api/auth/signup` | public | public | public | public | sign up (closed: always refused) |
+| `GET /api/demo` | public | public | public | public | see whether the live demo is on |
+| `POST /api/demo/login` | public | public | public | public | sign in to the live demo as a role (DEMO_MODE only) |
+| `POST /api/demo/reset` | public | public | public | public | reload the demo data (DEMO_MODE + DEMO_RESET_TOKEN only) |
 | `GET /api/vehicles` | ✅ | ✅ | ✅ | ✅ | view vehicles |
 | `GET /api/vehicles/:id` | ✅ | ✅ | ✅ | ✅ | view a vehicle |
 | `POST /api/vehicles` | ✅ | — | — | — | add vehicles |

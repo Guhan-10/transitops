@@ -8,7 +8,7 @@ import Trips       from './pages/Trips';
 import Maintenance from './pages/Maintenance';
 import FuelExpenses from './pages/FuelExpenses';
 import Reports     from './pages/Reports';
-import { PAGES, canSee, visiblePages } from './permissions';
+import { PAGES, canSee, roleLabel, visiblePages } from './permissions';
 
 // ── Private route wrapper ────────────────────────────────────────────────────
 function PrivateRoute({ children }) {
@@ -49,7 +49,7 @@ function Sidebar() {
         <h1 className="text-lg font-bold tracking-tight">TransitOps</h1>
         <p className="text-xs text-gray-400 mt-0.5 truncate">{user?.name}</p>
         <span className="inline-block mt-1 text-xs bg-blue-700 px-2 py-0.5 rounded-full">
-          {user?.role}
+          {roleLabel(user?.role)}
         </span>
       </div>
       <nav className="flex-1 py-4">
@@ -82,12 +82,38 @@ function Sidebar() {
   );
 }
 
+// ── Live demo banner (step 6.7): only for one-click demo sessions ────────────
+function DemoBanner() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  if (!user?.demo) return null;
+
+  function switchRole() {
+    logout();
+    navigate('/login');
+  }
+
+  return (
+    <div id="demo-banner" className="bg-amber-50 border-b border-amber-200 px-6 py-2 text-sm text-amber-900 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span>
+        Live demo: you are the <strong>{roleLabel(user.role)}</strong>. Made-up data, reloaded every night.
+      </span>
+      <button id="btn-demo-switch" onClick={switchRole} className="underline hover:text-amber-700">
+        Try another role
+      </button>
+    </div>
+  );
+}
+
 // ── App shell with sidebar ────────────────────────────────────────────────────
 function AppShell({ children }) {
   return (
     <div className="flex min-h-screen bg-gray-50">
       <Sidebar />
-      <main className="flex-1 overflow-auto p-6">{children}</main>
+      <div className="flex-1 flex flex-col min-w-0">
+        <DemoBanner />
+        <main className="flex-1 overflow-auto p-6">{children}</main>
+      </div>
     </div>
   );
 }

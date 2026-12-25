@@ -88,6 +88,7 @@ describe('each rule returns 400 naming the field (1.4)', () => {
 // One input that must be refused, for every write route in the permission matrix.
 const INVALID = {
   'POST /api/auth/login':            async () => ['/api/auth/login', {}],
+  'POST /api/demo/login':            async () => ['/api/demo/login', { role: 'Admin' }],
   'POST /api/vehicles':              async () => ['/api/vehicles', {}],
   'PUT /api/vehicles/:id':           async () => [`/api/vehicles/${(await insertVehicle()).id}`, { odometer: -1 }],
   'DELETE /api/vehicles/:id':        async () => ['/api/vehicles/abc'],
@@ -113,11 +114,13 @@ const INVALID = {
 };
 
 describe('every write route rejects invalid input (Stage 1 gate)', () => {
-  const writeKeys = Object.keys(PERMISSIONS).filter(k => /^(POST|PUT|DELETE) /.test(k) && k !== 'POST /api/auth/signup');
+  // Signup is always refused; the demo reset takes no input but its token (tests/demo.test.js).
+  const NO_INPUT  = ['POST /api/auth/signup', 'POST /api/demo/reset'];
+  const writeKeys = Object.keys(PERMISSIONS).filter(k => /^(POST|PUT|DELETE) /.test(k) && !NO_INPUT.includes(k));
 
   // Routes that take no body: their only input is the :id, checked by router.param
   const NO_BODY = [
-    'POST /api/auth/signup', 'POST /api/trips/:id/dispatch', 'POST /api/trips/:id/cancel', 'POST /api/maintenance/:id/close',
+    'POST /api/auth/signup', 'POST /api/demo/reset', 'POST /api/trips/:id/dispatch', 'POST /api/trips/:id/cancel', 'POST /api/maintenance/:id/close',
     'POST /api/vehicles/:id/restore', 'POST /api/drivers/:id/restore',
   ];
 
