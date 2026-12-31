@@ -57,7 +57,7 @@ Copy the service's **deploy hook URL**.
 
 | Where | Name | Value |
 |-------|------|-------|
-| Settings → Secrets and variables → Actions → **Variables** | `VITE_API_URL` | Backend origin, e.g. `https://transitops-api.onrender.com` (no `/api`, no trailing slash) |
+| Settings → Secrets and variables → Actions → **Variables** | `VITE_API_URL` | Backend origin, e.g. `https://<your-backend>.onrender.com` (no `/api`, no trailing slash) |
 | Settings → Secrets and variables → Actions → **Secrets** | `BACKEND_DEPLOY_HOOK` | The deploy hook URL from step 2 |
 | Settings → Pages | Source | Deploy from branch `gh-pages` |
 | Settings → Branches → rule for `main` | Required status checks | `Backend tests (Jest + Supertest)` and `Frontend build` |
