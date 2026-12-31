@@ -18,11 +18,14 @@ client.interceptors.request.use(config => {
   return config;
 });
 
-// Auto-logout on 401
+// Auto-logout on 401 while signed in. A 401 from the login form itself (wrong password)
+// is left to the form, so its message stays on screen instead of the page reloading.
 client.interceptors.response.use(
   res => res,
   err => {
-    if (err.response?.status === 401) {
+    if (err.response?.status === 401 && localStorage.getItem('transitops_token')) {
+      // Shown on the login page, e.g. "This account has been deactivated…" (Stage 4.1).
+      if (err.response.data?.error) sessionStorage.setItem('transitops_signed_out', err.response.data.error);
       localStorage.removeItem('transitops_token');
       localStorage.removeItem('transitops_user');
       // BASE_URL is '/transitops/' — a bare '/login' would leave the app on Pages

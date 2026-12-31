@@ -133,5 +133,44 @@
   "GET /api/reports/trips": [
     "FleetManager",
     "FinancialAnalyst"
+  ],
+  "GET /api/users": [
+    "FleetManager"
+  ],
+  "PUT /api/users/:id": [
+    "FleetManager"
+  ],
+  "POST /api/users/:id/deactivate": [
+    "FleetManager"
+  ],
+  "POST /api/users/:id/activate": [
+    "FleetManager"
+  ],
+  "GET /api/invites": [
+    "FleetManager"
+  ],
+  "POST /api/invites": [
+    "FleetManager"
+  ],
+  "POST /api/invites/:id/revoke": [
+    "FleetManager"
+  ],
+  "GET /api/audit": [
+    "FleetManager"
+  ],
+  "GET /api/requests": [
+    "FleetManager",
+    "Driver",
+    "SafetyOfficer"
+  ],
+  "POST /api/requests": [
+    "Driver",
+    "SafetyOfficer"
+  ],
+  "POST /api/requests/:id/approve": [
+    "FleetManager"
+  ],
+  "POST /api/requests/:id/reject": [
+    "FleetManager"
   ]
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import MATRIX from './generated/permissions.json';
-import { PAGES, ROLE_LABELS, can, roleLabel, visiblePages } from './permissions';
+import { PAGES, ROLE_LABELS, can, canRequest, roleLabel, visiblePages } from './permissions';
 
 const labels = role => visiblePages(role).map(p => p.label);
 
@@ -51,5 +51,25 @@ describe('role labels', () => {
     for (const role of roles) expect(ROLE_LABELS[role]).toMatch(/^[A-Z][a-z]+( [A-Z][a-z]+)?$/);
     expect(roleLabel('FinancialAnalyst')).toBe('Financial Analyst');
     expect(roleLabel('Someone')).toBe('Someone');
+  });
+});
+
+describe('Stage 4 pages and requests', () => {
+  test('only the Fleet Manager sees Team and Audit Log', () => {
+    for (const role of ['Driver', 'SafetyOfficer', 'FinancialAnalyst']) {
+      expect(labels(role)).not.toContain('Team');
+      expect(labels(role)).not.toContain('Audit Log');
+    }
+    expect(labels('FleetManager')).toEqual(expect.arrayContaining(['Team', 'Audit Log']));
+  });
+
+  test('a Driver asks to cancel trips, a Safety Officer to archive drivers; nobody else asks', () => {
+    expect(canRequest('Driver', 'cancel_trip')).toBe(true);
+    expect(canRequest('Driver', 'archive_driver')).toBe(false);
+    expect(canRequest('SafetyOfficer', 'archive_driver')).toBe(true);
+    expect(canRequest('SafetyOfficer', 'cancel_trip')).toBe(false);
+    for (const role of ['FleetManager', 'FinancialAnalyst']) {
+      expect(canRequest(role, 'cancel_trip') || canRequest(role, 'archive_driver')).toBe(false);
+    }
   });
 });

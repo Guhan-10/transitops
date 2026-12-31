@@ -12,4 +12,8 @@ module.exports = [
   ['/api/fuel-logs',   require('./fuel')],
   ['/api/expenses',    require('./expenses')],
   ['/api/reports',     require('./reports')],
+  ['/api/users',       require('./users')],
+  ['/api/invites',     require('./invites')],
+  ['/api/requests',    require('./requests')],
+  ['/api/audit',       require('./audit')],
 ];

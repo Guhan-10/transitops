@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import client from '../api/client';
 import { StatusBadge } from './Dashboard';
 import { ActionButton, Modal, Notice } from './Vehicles';
-import { useCan } from '../context/AuthContext';
+import { useAuth, useCan } from '../context/AuthContext';
+import { canRequest } from '../permissions';
+import { RequestDialog } from './Requests';
 import { statusActions } from '../rules';
 import { daysUntil } from '../format';
 
@@ -34,7 +36,10 @@ export default function Drivers() {
   const canDelete  = canDo('DELETE /api/drivers/:id');
   const canStatus  = canDo('POST /api/drivers/:id/status');
   const canRestore = canDo('POST /api/drivers/:id/restore');
-  const showActions = canEdit || canDelete || canStatus || canRestore;
+  const { user }   = useAuth();
+  const canAskArchive = canRequest(user.role, 'archive_driver'); // Safety Officer (Stage 4.3)
+  const [asking, setAsking] = useState(null);
+  const showActions = canEdit || canDelete || canStatus || canRestore || canAskArchive;
   const [search,   setSearch]   = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [modal,    setModal]    = useState(null);
@@ -167,6 +172,7 @@ export default function Drivers() {
                             tone={a.event === 'suspend' ? 'warn' : 'normal'}>{a.label}</ActionButton>
                         ))}
                         {canDelete && <ActionButton id={`btn-delete-driver-${d.id}`} onClick={() => handleDelete(d)} tone="danger">Delete</ActionButton>}
+                        {canAskArchive && <ActionButton id={`btn-request-archive-${d.id}`} onClick={() => setAsking(d)} tone="warn">Request archive</ActionButton>}
                       </>
                     )}
                   </td>
@@ -209,6 +215,11 @@ export default function Drivers() {
             </div>
           </form>
         </Modal>
+      )}
+      {asking && (
+        <RequestDialog type="archive_driver" target={{ id: asking.id, label: `${asking.name} (${asking.license_number})` }}
+          onClose={() => setAsking(null)}
+          onDone={text => { setAsking(null); setNotice({ kind: 'ok', text }); }} />
       )}
     </div>
   );

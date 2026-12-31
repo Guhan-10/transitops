@@ -14,6 +14,8 @@ action, e.g. *"A Driver can't add vehicles. Only Fleet Manager can."*
 | `GET /api/health` | public | public | public | public | check API health |
 | `POST /api/auth/login` | public | public | public | public | sign in |
 | `POST /api/auth/signup` | public | public | public | public | sign up (closed: always refused) |
+| `POST /api/auth/invite-info` | public | public | public | public | look up an invite link before accepting it |
+| `POST /api/auth/accept-invite` | public | public | public | public | accept an invite and set a password |
 | `GET /api/demo` | public | public | public | public | see whether the live demo is on |
 | `POST /api/demo/login` | public | public | public | public | sign in to the live demo as a role (DEMO_MODE only) |
 | `POST /api/demo/reset` | public | public | public | public | reload the demo data (DEMO_MODE + DEMO_RESET_TOKEN only) |
@@ -52,6 +54,18 @@ action, e.g. *"A Driver can't add vehicles. Only Fleet Manager can."*
 | `GET /api/reports/summary` | ✅ | — | — | ✅ | view cost reports |
 | `GET /api/reports/csv` | ✅ | — | — | ✅ | export cost reports |
 | `GET /api/reports/trips` | ✅ | — | — | ✅ | view trip profit reports |
+| `GET /api/users` | ✅ | — | — | — | view the team |
+| `PUT /api/users/:id` | ✅ | — | — | — | change users' roles |
+| `POST /api/users/:id/deactivate` | ✅ | — | — | — | deactivate users |
+| `POST /api/users/:id/activate` | ✅ | — | — | — | reactivate users |
+| `GET /api/invites` | ✅ | — | — | — | view invites |
+| `POST /api/invites` | ✅ | — | — | — | invite users |
+| `POST /api/invites/:id/revoke` | ✅ | — | — | — | revoke invites |
+| `GET /api/audit` | ✅ | — | — | — | view the audit log |
+| `GET /api/requests` | ✅ | ✅ | ✅ | — | view requests |
+| `POST /api/requests` | — | ✅ | ✅ | — | make requests |
+| `POST /api/requests/:id/approve` | ✅ | — | — | — | approve requests |
+| `POST /api/requests/:id/reject` | ✅ | — | — | — | reject requests |
 <!-- END GENERATED MATRIX -->
 
 ## Why each role has what it has

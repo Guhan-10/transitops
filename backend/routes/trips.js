@@ -7,6 +7,7 @@ const { validateBody, validateIdParam } = require('../middleware/validate');
 const { nextStatus, StatusError, HINTS } = require('../status-rules');
 const { findVehicle, findDriver, assertNotArchived, vehicleLabel } = require('../services/records');
 const { today } = require('../dates');
+const { cancelTrip, freed } = require('../services/actions');
 
 router.use(auth);
 router.param('id', validateIdParam);
@@ -203,10 +204,6 @@ router.post('/:id/dispatch', permit('POST /api/trips/:id/dispatch'), async (req,
   }
 });
 
-// Frees the vehicle and driver at the end of a trip. A v1 row whose vehicle/driver was
-// no longer On Trip is left as it is rather than blocking the trip from finishing.
-const freed = (kind, status, event) => (status === 'On Trip' ? nextStatus(kind, status, event) : status);
-
 // Complete: Dispatched → Completed — requires final_odometer (≥ start) + fuel_consumed,
 // records actual distance, inserts fuel log (atomic)
 router.post('/:id/complete', permit('POST /api/trips/:id/complete'), validateBody(schemas.tripComplete), async (req, res, next) => {
@@ -264,21 +261,7 @@ router.post('/:id/cancel', permit('POST /api/trips/:id/cancel'), async (req, res
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-
-    const [[trip]] = await conn.execute('SELECT * FROM trips WHERE id = ? FOR UPDATE', [req.params.id]);
-    if (!trip) { await conn.rollback(); return res.status(404).json({ error: 'Trip not found' }); }
-    if (!['Draft', 'Dispatched'].includes(trip.status)) {
-      throw new StatusError(`Cannot cancel a trip with status: ${trip.status}`);
-    }
-
-    await conn.execute("UPDATE trips SET status = 'Cancelled' WHERE id = ?", [trip.id]);
-    if (trip.status === 'Dispatched') {
-      const vehicle = await findVehicle(conn, trip.vehicle_id, { forUpdate: true });
-      const driver  = await findDriver(conn, trip.driver_id, { forUpdate: true });
-      await conn.execute('UPDATE vehicles SET status = ? WHERE id = ?', [freed('vehicle', vehicle.status, 'cancel'), vehicle.id]);
-      await conn.execute('UPDATE drivers  SET status = ? WHERE id = ?', [freed('driver', driver.status, 'cancel'), driver.id]);
-    }
-
+    const { trip } = await cancelTrip(conn, req.params.id);
     await conn.commit();
     res.json(await tripWithWarnings(pool, trip.id));
   } catch (err) {

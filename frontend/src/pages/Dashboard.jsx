@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import client from '../api/client';
+import { RequestsPanel } from './Requests';
 
 function KpiCard({ label, value, color = 'blue' }) {
   const colors = {
@@ -23,11 +24,12 @@ export default function Dashboard() {
   const [filters, setFilters] = useState({ type: '', status: '' });
   const [vehicles, setVehicles] = useState([]);
 
-  useEffect(() => {
+  function loadKpi() {
     client.get('/reports/dashboard')
       .then(r => setKpi(r.data))
       .catch(() => setError('Failed to load KPIs'));
-  }, []);
+  }
+  useEffect(loadKpi, []);
 
   useEffect(() => {
     const params = {};
@@ -54,6 +56,8 @@ export default function Dashboard() {
           <KpiCard label="Fleet Utilization %"   value={`${kpi.fleet_utilization_pct}%`} color="gray" />
         </div>
       )}
+
+      <RequestsPanel onDecided={loadKpi} />
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3 mb-4 items-center">
@@ -126,6 +130,14 @@ export function StatusBadge({ status }) {
     Suspended:  'bg-red-100    text-red-800',
     'Off Duty': 'bg-gray-100   text-gray-600',
     Archived:   'bg-gray-100   text-gray-500 ring-1 ring-gray-300',
+    Pending:    'bg-yellow-100 text-yellow-800',
+    Approved:   'bg-green-100  text-green-800',
+    Rejected:   'bg-red-100    text-red-700',
+    Accepted:   'bg-green-100  text-green-800',
+    Revoked:    'bg-gray-200   text-gray-600',
+    Expired:    'bg-gray-200   text-gray-600',
+    Active:     'bg-green-100  text-green-800',
+    Deactivated:'bg-gray-200   text-gray-600',
   };
   return (
     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${map[status] || 'bg-gray-100 text-gray-700'}`}>

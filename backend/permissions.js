@@ -7,6 +7,7 @@
  * docs/PERMISSIONS.md is generated from this file: `npm run permissions:doc`.
  */
 const requireRole = require('./middleware/rbac');
+const { ACTIONS, auditFor } = require('./audit');
 
 const FM = 'FleetManager';
 const DR = 'Driver';
@@ -21,6 +22,8 @@ const PERMISSIONS = {
   'GET /api/health':                   { public: true, action: 'check API health' },
   'POST /api/auth/login':              { public: true, action: 'sign in' },
   'POST /api/auth/signup':             { public: true, action: 'sign up (closed: always refused)' },
+  'POST /api/auth/invite-info':        { public: true, action: 'look up an invite link before accepting it' },
+  'POST /api/auth/accept-invite':      { public: true, action: 'accept an invite and set a password' },
   'GET /api/demo':                     { public: true, action: 'see whether the live demo is on' },
   'POST /api/demo/login':              { public: true, action: 'sign in to the live demo as a role (DEMO_MODE only)' },
   'POST /api/demo/reset':              { public: true, action: 'reload the demo data (DEMO_MODE + DEMO_RESET_TOKEN only)' },
@@ -66,9 +69,37 @@ const PERMISSIONS = {
   'GET /api/reports/summary':          { roles: [FM, FA],     action: 'view cost reports' },
   'GET /api/reports/csv':              { roles: [FM, FA],     action: 'export cost reports' },
   'GET /api/reports/trips':            { roles: [FM, FA],     action: 'view trip profit reports' },
+
+  // Stage 4.1: the team
+  'GET /api/users':                    { roles: [FM],         action: 'view the team' },
+  'PUT /api/users/:id':                { roles: [FM],         action: "change users' roles" },
+  'POST /api/users/:id/deactivate':    { roles: [FM],         action: 'deactivate users' },
+  'POST /api/users/:id/activate':      { roles: [FM],         action: 'reactivate users' },
+  'GET /api/invites':                  { roles: [FM],         action: 'view invites' },
+  'POST /api/invites':                 { roles: [FM],         action: 'invite users' },
+  'POST /api/invites/:id/revoke':      { roles: [FM],         action: 'revoke invites' },
+
+  // Stage 4.2: the audit log (read-only: there is no route that edits or deletes an entry)
+  'GET /api/audit':                    { roles: [FM],         action: 'view the audit log' },
+
+  // Stage 4.3: requests and approvals. Which role may ask for what is in routes/requests.js.
+  'GET /api/requests':                 { roles: [FM, DR, SO], action: 'view requests' },
+  'POST /api/requests':                { roles: [DR, SO],     action: 'make requests' },
+  'POST /api/requests/:id/approve':    { roles: [FM],         action: 'approve requests' },
+  'POST /api/requests/:id/reject':     { roles: [FM],         action: 'reject requests' },
 };
 
-/** Route middleware enforcing the matrix entry for `key`. Throws at startup if the key is missing. */
+// Stage 4.2: every protected write route must be in the audit log (audit.js ACTIONS).
+for (const key of Object.keys(PERMISSIONS)) {
+  if (!PERMISSIONS[key].public && /^(POST|PUT|DELETE) /.test(key) && !(key in ACTIONS)) {
+    throw new Error(`audit.js has no audit entry for the write route "${key}"`);
+  }
+}
+
+/**
+ * Route middleware enforcing the matrix entry for `key`, followed by the audit log for
+ * audited endpoints (Stage 4.2). Throws at startup if the key is missing.
+ */
 function permit(key) {
   const entry = PERMISSIONS[key];
   if (!entry || entry.public) {
@@ -76,7 +107,7 @@ function permit(key) {
   }
   const middleware = requireRole(entry.roles, entry.action);
   middleware.permissionKey = key; // lets the tests check each route uses its own entry
-  return middleware;
+  return key in ACTIONS ? [middleware, auditFor(key)] : middleware;
 }
 
 module.exports = { ROLES, PERMISSIONS, permit };

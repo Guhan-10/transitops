@@ -97,8 +97,9 @@ cd backend
 npm run create-user -- --name "Your Name" --email you@example.com --role FleetManager
 ```
 
-Use the same command with `--role Driver`, `SafetyOfficer` or `FinancialAnalyst` to add other
-users, until invites arrive in Stage 4.
+Then invite everyone else from the **Team** page: enter their name, email and role, and send them the
+link it shows (it works once and expires after 7 days, `INVITE_DAYS`). On the same page you change roles
+and deactivate people who leave; a deactivated user is signed out on their next click.
 
 ### Load the reference dataset (optional)
 
@@ -171,6 +172,7 @@ transitops/
 │   ├── PERMISSIONS.md            # Endpoint × role matrix (generated table + reasoning)
 │   ├── STAGE-1-CHECKLIST.md      # Stage 1 gate: evidence for each item
 │   ├── STAGE-2-CHECKLIST.md      # Stage 2 progress and gate
+│   ├── STAGE-4-CHECKLIST.md      # Stage 4 gate: team, audit log, requests
 │   ├── STATUS-RULES.md           # Vehicle/driver state diagrams (generated: npm run rules:doc)
 │   ├── reference-dataset/        # Hand-worked report totals (README + spreadsheet)
 │   └── v1/                       # Frozen v1 record (endpoints, freeze checklist)
@@ -188,11 +190,14 @@ transitops/
 │   ├── dates.js                  # today() in APP_TIME_ZONE
 │   ├── tokens.js                 # signIn(): the login JWT (24h; demo sessions 12h)
 │   ├── demo.js                   # Live demo: DEMO_MODE, demo roles, reset token check
+│   ├── audit.js                  # Audit log: which routes are logged, old/new values (Stage 4.2)
 │   ├── .env.test.example         # Test database template
 │   ├── migrations/               # Numbered SQL changes on top of schema.sql
 │   ├── seeds/                    # Reference dataset + its hand-worked expected totals
 │   ├── services/reports.js       # The report calculations (vehicle summary, trip profit, CSVs)
 │   ├── services/records.js       # Shared look-ups: archive, history, open jobs, trip-cost checks
+│   ├── services/actions.js       # Archive a driver, cancel a trip: shared by buttons and approvals
+│   ├── services/invites.js       # Invite tokens (only the hash is stored) and statuses
 │   ├── scripts/
 │   │   ├── create-user.js        # npm run create-user (first admin, other users)
 │   │   ├── migrate.js            # npm run migrate
@@ -209,6 +214,10 @@ transitops/
 │   │   ├── index.js              # Router list and mount paths
 │   │   ├── auth.js               # /api/auth/login (signup is closed)
 │   │   ├── demo.js               # /api/demo: one-click demo login, nightly reset
+│   │   ├── users.js              # /api/users: roles, deactivate (Stage 4.1)
+│   │   ├── invites.js            # /api/invites (Stage 4.1)
+│   │   ├── requests.js           # /api/requests: ask, approve, reject (Stage 4.3)
+│   │   ├── audit.js              # /api/audit, read-only (Stage 4.2)
 │   │   ├── vehicles.js           # /api/vehicles (CRUD)
 │   │   ├── drivers.js            # /api/drivers (CRUD)
 │   │   ├── trips.js              # /api/trips + dispatch/complete/cancel
@@ -234,7 +243,11 @@ transitops/
             ├── Trips.jsx
             ├── Maintenance.jsx
             ├── FuelExpenses.jsx
-            └── Reports.jsx
+            ├── Reports.jsx
+            ├── Team.jsx          # Invites, roles, deactivate (Fleet Manager)
+            ├── Audit.jsx         # Audit log (Fleet Manager)
+            ├── Requests.jsx      # Request dialog + dashboard panel
+            └── AcceptInvite.jsx  # Where an invite link lands
 ```
 
 ---
@@ -251,8 +264,34 @@ Full v1 inventory (30 endpoints): [docs/v1/ENDPOINTS.md](docs/v1/ENDPOINTS.md).
 ### Auth
 | Method | Path               | Body                                  |
 |--------|--------------------|---------------------------------------|
-| POST   | /api/auth/signup   | Closed: always `403`. Use `npm run create-user` |
-| POST   | /api/auth/login    | `{ email, password }`                 |
+| POST   | /api/auth/signup   | Closed: always `403`. First admin: `npm run create-user`; others by invite |
+| POST   | /api/auth/login    | `{ email, password }`; `403` if the account is deactivated |
+| POST   | /api/auth/invite-info   | `{ token }` → who invited you, as what; `404` unknown, `410` used / expired / revoked |
+| POST   | /api/auth/accept-invite | `{ token, name, password }` (8+ characters) → `{ token, user }`; the link then stops working |
+
+### Team (Fleet Manager)
+| Method | Path                         | Notes |
+|--------|------------------------------|-------|
+| GET    | /api/users                   | Everyone, active first |
+| PUT    | /api/users/:id               | `{ role }`; applies on their next request. Not your own account |
+| POST   | /api/users/:id/deactivate    | Their token is refused at once; history stays |
+| POST   | /api/users/:id/activate      | |
+| GET    | /api/invites                 | With status: Pending, Accepted, Revoked, Expired |
+| POST   | /api/invites                 | `{ name, email, role }` → the invite plus `token`, returned this once only |
+| POST   | /api/invites/:id/revoke      | Pending invites only |
+
+### Audit log (Fleet Manager, read-only)
+| Method | Path        | Notes |
+|--------|-------------|-------|
+| GET    | /api/audit  | `?entity=vehicle&entity_id=3`, `?user_id=`, `?q=` (search), `?limit=` (≤ 500), `?before=<id>` (paging). Newest first. No route edits or deletes an entry |
+
+### Requests and approvals
+| Method | Path                         | Who | Notes |
+|--------|------------------------------|-----|-------|
+| GET    | /api/requests                | FM, Driver, SO | Fleet Manager: all (`?status=Pending`); others: their own |
+| POST   | /api/requests                | Driver, SO | `{ type, target_id, reason }`: Driver `cancel_trip`, Safety Officer `archive_driver` |
+| POST   | /api/requests/:id/approve    | FM | `{ note? }`: does the action with the normal rules, or `409 "Can't approve yet: …"` |
+| POST   | /api/requests/:id/reject     | FM | `{ note? }` |
 
 ### Live demo (only with `DEMO_MODE=true`)
 | Method | Path             | Notes |
@@ -360,7 +399,9 @@ Every endpoint is restricted by role; the full endpoint × role matrix is in
 
 | Role               | Can use                                                                  |
 |--------------------|--------------------------------------------------------------------------|
-| FleetManager       | Everything                                                               |
-| Driver             | Dashboard, vehicle list, trips (read only)                               |
-| SafetyOfficer      | Dashboard, vehicles (read), drivers (add/edit), maintenance              |
+| FleetManager       | Everything, including the Team page, the Audit Log and approving requests |
+| Driver             | Dashboard, vehicle list, trips (read only); can ask to cancel a trip     |
+| SafetyOfficer      | Dashboard, vehicles (read), drivers (add/edit), maintenance; can ask to archive a driver |
 | FinancialAnalyst   | Dashboard, vehicles and trips (read), fuel, expenses, reports and CSV    |
+
+Every change anyone makes is in the audit log: who, when, and the old and new values.

@@ -8,6 +8,9 @@ import Trips       from './pages/Trips';
 import Maintenance from './pages/Maintenance';
 import FuelExpenses from './pages/FuelExpenses';
 import Reports     from './pages/Reports';
+import Team        from './pages/Team';
+import Audit       from './pages/Audit';
+import AcceptInvite from './pages/AcceptInvite';
 import { PAGES, canSee, roleLabel, visiblePages } from './permissions';
 
 // ── Private route wrapper ────────────────────────────────────────────────────
@@ -25,6 +28,8 @@ const PAGE_COMPONENTS = {
   '/maintenance': Maintenance,
   '/fuel':        FuelExpenses,
   '/reports':     Reports,
+  '/team':        Team,
+  '/audit':       Audit,
 };
 
 // A page the role can't use redirects to the dashboard, even if the URL is typed in.
@@ -125,6 +130,7 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/accept-invite" element={<AcceptInvite />} />
           <Route
             path="/*"
             element={

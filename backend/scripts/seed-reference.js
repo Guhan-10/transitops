@@ -11,7 +11,7 @@ const path   = require('path');
 const bcrypt = require('bcryptjs');
 const data   = require('../seeds/reference');
 
-const TABLES = ['fuel_logs', 'expenses', 'maintenance_logs', 'trips', 'drivers', 'vehicles', 'users'];
+const TABLES = ['audit_log', 'requests', 'invites', 'fuel_logs', 'expenses', 'maintenance_logs', 'trips', 'drivers', 'vehicles', 'users'];
 
 async function wipe(conn) {
   await conn.query('SET FOREIGN_KEY_CHECKS = 0');
@@ -98,6 +98,12 @@ async function loadReference(pool, { password = data.DEFAULT_PASSWORD, hashRound
       ids.users[u.role] = r.insertId;
     }
 
+    for (const q of data.requests) {
+      const target = q.type === 'cancel_trip' ? ids.trips[q.target] : ids.drivers[q.target];
+      await conn.execute('INSERT INTO requests (type, target_id, reason, requested_by) VALUES (?, ?, ?, ?)',
+        [q.type, target, q.reason, ids.users[q.by]]);
+    }
+
     await conn.commit();
     return ids;
   } catch (err) {
@@ -140,4 +146,4 @@ if (require.main === module) {
     .finally(() => pool.end());
 }
 
-module.exports = { loadReference, wipe };
+module.exports = { loadReference, wipe, TABLES };

@@ -84,6 +84,8 @@ table, users included.
    npm run seed:reference -- --reset
    ```
    Skip `npm run create-user`: the demo users are the reference users, and the reset would delete any other account.
+   Visitors can try the Team page (invite someone, change a role), but the four demo accounts themselves
+   can't be changed or deactivated while `DEMO_MODE` is on, so nobody can lock the next visitor out.
 2. **Backend host.** Add two environment variables to those in step 2:
 
    | Variable | Value |

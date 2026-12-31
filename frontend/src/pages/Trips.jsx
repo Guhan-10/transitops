@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import client from '../api/client';
 import { StatusBadge } from './Dashboard';
 import { Modal, Notice } from './Vehicles';
-import { useCan } from '../context/AuthContext';
+import { useAuth, useCan } from '../context/AuthContext';
+import { canRequest } from '../permissions';
+import { RequestDialog } from './Requests';
 import { todayLocal } from '../format';
 
 const EMPTY_TRIP = { source: '', destination: '', vehicle_id: '', driver_id: '', cargo_weight: '', planned_distance: '', revenue: '' };
@@ -28,7 +30,10 @@ export default function Trips() {
   const canCancel   = canDo('POST /api/trips/:id/cancel');
   const canEdit     = canDo('PUT /api/trips/:id');
   const canDelete   = canDo('DELETE /api/trips/:id');
-  const showActions = canDispatch || canComplete || canCancel || canEdit || canDelete;
+  const { user }      = useAuth();
+  const canAskCancel  = canRequest(user.role, 'cancel_trip'); // Driver (Stage 4.3)
+  const [asking, setAsking] = useState(null);
+  const showActions = canDispatch || canComplete || canCancel || canEdit || canDelete || canAskCancel;
 
   function loadTrips() { client.get('/trips').then(r => setTrips(r.data)).catch(() => {}); }
 
@@ -223,6 +228,10 @@ export default function Trips() {
                 <td className="px-4 py-3 text-right">₹{Number(t.revenue).toLocaleString()}</td>
                 <td className="px-4 py-3"><StatusBadge status={t.status} /></td>
                 {showActions && <td className="px-4 py-3 whitespace-nowrap space-x-2">
+                  {canAskCancel && ['Draft', 'Dispatched'].includes(t.status) && (
+                    <button id={`btn-request-cancel-${t.id}`} onClick={() => setAsking(t)}
+                      className="text-xs text-amber-700 hover:underline">Request cancel</button>
+                  )}
                   {t.status === 'Draft' && (<>
                     {canDispatch && (
                       <button id={`btn-dispatch-${t.id}`} onClick={() => handleAction(t, 'dispatch')}
@@ -353,6 +362,11 @@ export default function Trips() {
             </div>
           </form>
         </Modal>
+      )}
+      {asking && (
+        <RequestDialog type="cancel_trip" target={{ id: asking.id, label: `Trip #${asking.id}: ${asking.source} → ${asking.destination}` }}
+          onClose={() => setAsking(null)}
+          onDone={text => { setAsking(null); setNotice({ kind: 'ok', text }); }} />
       )}
     </div>
   );

@@ -7,7 +7,7 @@ const pool   = require('../db');
 
 let seq = 0; // unique registration/licence numbers per test run
 
-const TABLES = ['fuel_logs', 'expenses', 'maintenance_logs', 'trips', 'drivers', 'vehicles', 'users'];
+const { TABLES } = require('../scripts/seed-reference');
 
 async function resetDb() {
   const conn = await pool.getConnection();
@@ -133,7 +133,32 @@ async function getRow(table, id) {
   return row;
 }
 
+// Stage 4.1: an invite made by `by` (a user row; default: a new Fleet Manager). Returns { id, token, email }.
+// state: 'Pending' | 'Expired' | 'Revoked' | 'Accepted'
+async function insertInvite({ by, email, role = 'Driver', state = 'Pending' } = {}) {
+  const { newToken, hashToken } = require('../services/invites');
+  by = by || (await createUser({ role: 'FleetManager', email: `inviter${++seq}@test.local` })).user;
+  email = email || `invitee${++seq}@test.local`;
+  const token = newToken();
+  const expires = state === 'Expired' ? 'NOW() - INTERVAL 1 MINUTE' : 'NOW() + INTERVAL 7 DAY';
+  const [res] = await pool.execute(
+    `INSERT INTO invites (email, name, role, token_hash, invited_by, expires_at, revoked_at, accepted_at)
+     VALUES (?, 'Invited Person', ?, ?, ?, ${expires}, ?, ?)`,
+    [email, role, hashToken(token), by.id, state === 'Revoked' ? new Date() : null, state === 'Accepted' ? new Date() : null]);
+  return { id: res.insertId, token, email, role };
+}
+
+// Stage 4.3: a Pending request. Default: a Driver asking to cancel a new draft trip.
+async function insertRequest({ type = 'cancel_trip', targetId, by } = {}) {
+  if (targetId == null) targetId = type === 'cancel_trip' ? (await insertTrip()).id : (await insertDriver()).id;
+  by = by || (await createUser({ role: type === 'cancel_trip' ? 'Driver' : 'SafetyOfficer', email: `asker${++seq}@test.local` })).user;
+  const [res] = await pool.execute(
+    "INSERT INTO requests (type, target_id, reason, requested_by) VALUES (?, ?, 'Test reason', ?)", [type, targetId, by.id]);
+  return { id: res.insertId, type, targetId, by };
+}
+
 module.exports = {
   pool, resetDb, createUser, insertVehicle, insertDriver,
   insertTrip, insertFuelLog, insertExpense, insertMaintenance, getRow, archive, routesInCode,
+  insertInvite, insertRequest,
 };

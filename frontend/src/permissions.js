@@ -31,7 +31,18 @@ export const PAGES = [
   { to: '/maintenance', label: 'Maintenance',     needs: ['GET /api/maintenance', 'GET /api/vehicles'] },
   { to: '/fuel',        label: 'Fuel & Expenses', needs: ['GET /api/fuel-logs', 'GET /api/expenses', 'GET /api/vehicles', 'GET /api/trips', 'GET /api/reports/summary'] },
   { to: '/reports',     label: 'Reports',         needs: ['GET /api/reports/summary'] },
+  { to: '/team',        label: 'Team',            needs: ['GET /api/users', 'GET /api/invites'] },
+  { to: '/audit',       label: 'Audit Log',       needs: ['GET /api/audit'] },
 ];
+
+// Stage 4.3: who may ask for what. Mirrors TYPES in backend/routes/requests.js, which enforces it.
+export const REQUEST_TYPES = {
+  archive_driver: { role: 'SafetyOfficer', label: 'Archive driver', ask: 'Ask the Fleet Manager to archive this driver' },
+  cancel_trip:    { role: 'Driver',        label: 'Cancel trip',    ask: 'Ask the Fleet Manager to cancel this trip' },
+};
+
+/** True if `role` may ask for a request of `type`, e.g. canRequest('Driver', 'cancel_trip'). */
+export const canRequest = (role, type) => can(role, 'POST /api/requests') && REQUEST_TYPES[type]?.role === role;
 
 export const canSee = (role, page) => page.needs.every(key => can(role, key));
 

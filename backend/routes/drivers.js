@@ -5,7 +5,8 @@ const { permit } = require('../permissions');
 const schemas  = require('../schemas');
 const { validateBody, validateIdParam } = require('../middleware/validate');
 const { manualChange, StatusError, assertStatusUnchanged } = require('../status-rules');
-const { findDriver, assertNotArchived, driverHistory, draftTripsUsing, tripList } = require('../services/records');
+const { findDriver, assertNotArchived } = require('../services/records');
+const { archiveDriver } = require('../services/actions');
 
 router.use(auth);
 router.param('id', validateIdParam);
@@ -115,24 +116,9 @@ router.delete('/:id', permit('DELETE /api/drivers/:id'), async (req, res, next) 
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const driver = await findDriver(conn, req.params.id, { forUpdate: true });
-    if (!driver) { await conn.rollback(); return res.status(404).json({ error: 'Driver not found' }); }
-    if (driver.archived_at) throw new StatusError(`${driver.name} is already archived.`);
-    if (driver.status === 'On Trip') throw new StatusError('This driver is On Trip. Complete or cancel their trip first.');
-    const drafts = await draftTripsUsing(conn, 'driver_id', driver.id);
-    if (drafts.length) throw new StatusError(`This driver is on draft trip ${tripList(drafts)}. Edit or delete the draft first.`);
-
-    if (await driverHistory(conn, driver.id)) {
-      await conn.execute('UPDATE drivers SET archived_at = NOW() WHERE id = ?', [driver.id]);
-      await conn.commit();
-      return res.json({
-        archived: true,
-        message: `${driver.name} was archived, not deleted: their past trips still show their name.`,
-      });
-    }
-    await conn.execute('DELETE FROM drivers WHERE id = ?', [driver.id]);
+    const { archived, message } = await archiveDriver(conn, req.params.id);
     await conn.commit();
-    res.json({ archived: false, message: `${driver.name} was deleted.` });
+    res.json({ archived, message });
   } catch (err) {
     await conn.rollback();
     next(err);

@@ -89,6 +89,18 @@ describe('each rule returns 400 naming the field (1.4)', () => {
 const INVALID = {
   'POST /api/auth/login':            async () => ['/api/auth/login', {}],
   'POST /api/demo/login':            async () => ['/api/demo/login', { role: 'Admin' }],
+  'POST /api/auth/invite-info':      async () => ['/api/auth/invite-info', {}],
+  'POST /api/auth/accept-invite':    async () => ['/api/auth/accept-invite', { token: 'x', name: 'A', password: 'short' }],
+  'PUT /api/users/:id':              async () => ['/api/users/1', { role: 'Boss' }],
+  'POST /api/users/:id/deactivate':  async () => ['/api/users/abc/deactivate'],
+  'POST /api/users/:id/activate':    async () => ['/api/users/0/activate'],
+  'POST /api/invites':               async () => ['/api/invites', { name: 'X', email: 'not-an-email', role: 'Driver' }],
+  'POST /api/invites/:id/revoke':    async () => ['/api/invites/x/revoke'],
+  // Only a Driver or Safety Officer may ask, so this one is sent as a Driver.
+  'POST /api/requests':              async () => ['/api/requests', { type: 'fire_everyone', target_id: 1, reason: 'x' },
+    (await createUser({ role: 'Driver', email: 'asker@test.local' })).token],
+  'POST /api/requests/:id/approve':  async () => ['/api/requests/1/approve', { note: 'x'.repeat(501) }],
+  'POST /api/requests/:id/reject':   async () => ['/api/requests/-3/reject', {}],
   'POST /api/vehicles':              async () => ['/api/vehicles', {}],
   'PUT /api/vehicles/:id':           async () => [`/api/vehicles/${(await insertVehicle()).id}`, { odometer: -1 }],
   'DELETE /api/vehicles/:id':        async () => ['/api/vehicles/abc'],
@@ -122,6 +134,7 @@ describe('every write route rejects invalid input (Stage 1 gate)', () => {
   const NO_BODY = [
     'POST /api/auth/signup', 'POST /api/demo/reset', 'POST /api/trips/:id/dispatch', 'POST /api/trips/:id/cancel', 'POST /api/maintenance/:id/close',
     'POST /api/vehicles/:id/restore', 'POST /api/drivers/:id/restore',
+    'POST /api/users/:id/deactivate', 'POST /api/users/:id/activate', 'POST /api/invites/:id/revoke',
   ];
 
   test('every POST/PUT route that takes a body runs validateBody', () => {
@@ -136,8 +149,11 @@ describe('every write route rejects invalid input (Stage 1 gate)', () => {
   });
 
   test.each(writeKeys)('%s → 400 with a message', async key => {
-    const [path, body] = await INVALID[key]();
-    const res = await send(key.split(' ')[0].toLowerCase(), path, body);
+    const [path, body, token] = await INVALID[key]();
+    const method = key.split(' ')[0].toLowerCase();
+    const res = token
+      ? await request(app)[method](path).set('Authorization', `Bearer ${token}`).send(body)
+      : await send(method, path, body);
     expect(res.status).toBe(400);
     expect(res.body.error).toEqual(expect.any(String));
     expect(res.body.error.length).toBeGreaterThan(10);

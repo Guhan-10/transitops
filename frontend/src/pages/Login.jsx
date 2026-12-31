@@ -62,7 +62,9 @@ function DemoPanel({ demo, busyRole, onPick }) {
 
 export default function Login() {
   const [form, setForm]       = useState({ email: '', password: '' });
-  const [error, setError]     = useState('');
+  // Why the app signed you out (deactivated, token expired …), shown once.
+  const [error, setError]     = useState(() => sessionStorage.getItem('transitops_signed_out') || '');
+  useEffect(() => sessionStorage.removeItem('transitops_signed_out'), []);
   const [loading, setLoading] = useState(false);
   const [busyRole, setBusyRole] = useState(null);
   const { login, demoLogin }  = useAuth();
@@ -159,7 +161,7 @@ export default function Login() {
         </form>
 
         <p className="text-xs text-gray-500 mt-6 text-center">
-          No account? Ask your fleet manager to create one for you.
+          No account? Ask your fleet manager to invite you.
         </p>
       </div>
     </div>

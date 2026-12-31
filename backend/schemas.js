@@ -98,7 +98,39 @@ const expense = {
   expense_date: date('Date'),
 };
 
+// ── Stage 4 ──────────────────────────────────────────────────────────────────
+const ROLES = ['FleetManager', 'Driver', 'SafetyOfficer', 'FinancialAnalyst'];
+const roleField = { type: 'enum', label: 'Role', values: ROLES, required: true };
+
+// 4.1 invites and roles
+const invite = {
+  name:  text('Name', 120, true),
+  email: { type: 'email', label: 'Email', required: true },
+  role:  roleField,
+};
+const inviteToken = {
+  token: text('Invite link', 200, true),
+};
+const acceptInvite = {
+  token:    text('Invite link', 200, true),
+  name:     text('Name', 120, true),
+  password: { type: 'secret', label: 'Password', min: 8, max: 200, required: true },
+};
+const userRole = { role: roleField };
+
+// 4.3 requests and approvals
+const REQUEST_TYPES = ['archive_driver', 'cancel_trip'];
+const request = {
+  type:      { type: 'enum', label: 'Request', values: REQUEST_TYPES, required: true },
+  target_id: id('Record'),
+  reason:    text('Reason', 500, true),
+};
+const decision = {
+  note: text('Note', 500),
+};
+
 module.exports = {
+  invite, inviteToken, acceptInvite, userRole, request, decision, REQUEST_TYPES, ROLES,
   login, demoLogin, vehicle, vehicleStatus, driver, driverStatus, trip, tripComplete, maintenance, fuelLog, expense,
   VEHICLE_STATUSES, DRIVER_STATUSES, EXPENSE_TYPES,
 };

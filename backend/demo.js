@@ -40,9 +40,16 @@ function resetAuthorized(header) {
 const demoEmail = role => data.users.find(u => u.role === role)?.email;
 const demoEmails = () => data.users.map(u => u.email);
 
+/** In the live demo, visitors can't change the shared demo accounts (role, deactivate). */
+const isDemoAccount = email => demoEnabled() && demoEmails().includes(email);
+
 /** Wipes every table and reloads the reference dataset in one transaction. */
 async function resetDemoData(pool) {
   await loadReference(pool, { password: process.env.SEED_PASSWORD || data.DEFAULT_PASSWORD, reset: true });
+  // The log was wiped with everything else; start it with a note of why.
+  await require('./audit').writeEntry(pool, null, {
+    action: 'demo.reset', entity: 'demo', summary: 'System reloaded the demo data (nightly reset)',
+  });
   return {
     vehicles: data.vehicles.length,
     drivers:  data.drivers.length,
@@ -51,4 +58,4 @@ async function resetDemoData(pool) {
   };
 }
 
-module.exports = { ROLES, MIN_TOKEN_LENGTH, demoEnabled, resetToken, resetAuthorized, demoEmail, demoEmails, resetDemoData };
+module.exports = { ROLES, MIN_TOKEN_LENGTH, demoEnabled, isDemoAccount, resetToken, resetAuthorized, demoEmail, demoEmails, resetDemoData };

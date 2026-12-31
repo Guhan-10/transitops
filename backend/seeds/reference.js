@@ -102,4 +102,11 @@ const users = [
 ];
 const DEFAULT_PASSWORD = 'reference-demo';
 
-module.exports = { vehicles, drivers, trips, fuelLogs, maintenance, expenses, users, DEFAULT_PASSWORD };
+// Stage 4.3: two requests waiting for the Fleet Manager. Suresh (D2) is on draft trip T19, so
+// archiving him is refused until T19 is cancelled: approve the trip request first.
+const requests = [
+  { type: 'cancel_trip',    target: 'T19', by: 'Driver',        reason: 'Customer postponed the Belagavi load to next month.' },
+  { type: 'archive_driver', target: 'D2',  by: 'SafetyOfficer', reason: 'Suresh has left the company; his last day was 30 November.' },
+];
+
+module.exports = { vehicles, drivers, trips, fuelLogs, maintenance, expenses, users, requests, DEFAULT_PASSWORD };

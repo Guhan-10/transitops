@@ -71,6 +71,7 @@ const CHECKS = {
   secret(raw, def) {
     if (typeof raw !== 'string') return { problem: 'must be text' };
     if (raw.length > def.max) return { problem: `must be ${def.max} characters or fewer` };
+    if (def.min && raw.length < def.min) return { problem: `must be at least ${def.min} characters` };
     return { value: raw };
   },
 
