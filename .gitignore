@@ -32,3 +32,6 @@ Thumbs.db
 
 # Database dumps (contain password hashes and personal data)
 backups/
+
+# Database CA certificates (public, but downloaded per provider; keep them out of the repo)
+*.pem

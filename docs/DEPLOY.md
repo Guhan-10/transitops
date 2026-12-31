@@ -10,8 +10,10 @@ The repository must be named `transitops` for the Pages path to match `base` in
 ## 1. Database
 
 1. Create a managed MySQL 8 instance. Note host, port, user, password, and whether TLS is required
-   (it almost always is: set `DB_SSL=true`). If the provider gives you a CA certificate, keep its PEM text
-   for `DB_SSL_CA`.
+   (it almost always is: set `DB_SSL=true`). If the provider gives you a CA certificate (Aiven does:
+   *CA certificate → Download* on the service page), save it as `backend/ca.pem` and set `DB_SSL_CA=./ca.pem`
+   for commands run on your machine; on the backend host, paste the certificate text into `DB_SSL_CA`.
+   Without it you get *"self-signed certificate in certificate chain"*.
 2. Load the schema and apply the migrations from your machine, with Node alone (no `mysql` client
    needed). Put the hosted `DB_*` values and `DB_SSL=true` in `backend/.env` (set `DB_NAME` to the
    provider's database, e.g. `defaultdb`), then:
@@ -44,7 +46,7 @@ Environment variables (store as secrets on the host, never in the repository):
 |----------|-------|
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | From step 1 |
 | `DB_SSL` | `true` |
-| `DB_SSL_CA` | Provider CA certificate (PEM), if it has one |
+| `DB_SSL_CA` | Provider CA certificate text (`-----BEGIN CERTIFICATE-----` …), if it has one |
 | `JWT_SECRET` | `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `CORS_ORIGIN` | `https://<github-user>.github.io` |
 | `PORT` | Usually set by the host; otherwise `3001` |

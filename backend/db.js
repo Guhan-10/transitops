@@ -1,4 +1,5 @@
 const mysql = require('mysql2/promise');
+const { sslOptions } = require('./db-ssl');
 
 const pool = mysql.createPool({
   host:               process.env.DB_HOST     || 'localhost',
@@ -16,11 +17,9 @@ const pool = mysql.createPool({
   // Timestamps (created_at, dispatched_at, closed_at …) are stored and read as UTC, whatever
   // time zone the server or MySQL host uses; the browser shows them in local time.
   timezone:           'Z',
-  // Managed MySQL hosts require TLS; set DB_SSL=true there, plus DB_SSL_CA
-  // (the PEM text) if the provider uses its own certificate authority.
-  ssl:                process.env.DB_SSL === 'true'
-    ? { rejectUnauthorized: true, ca: process.env.DB_SSL_CA || undefined }
-    : undefined,
+  // Managed MySQL hosts require TLS: DB_SSL=true, plus DB_SSL_CA (file path or PEM text)
+  // if the provider uses its own certificate authority. See db-ssl.js.
+  ssl:                sslOptions(),
 });
 
 // NOW() and CURRENT_TIMESTAMP follow the session time zone: pin it to UTC to match `timezone`.
